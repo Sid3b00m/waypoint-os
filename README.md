@@ -39,19 +39,24 @@ Reference build (internal file names still say `project-nomad-clone`):
 sha256 `4f666ca80006d027ded994ba346541f49bc4970ee3c52692bc751e6b0d682ce6`. Your own build will differ unless you pin `UBUNTU_SNAPSHOT`.
 
 ## Tested
-Status as of 2026-12-01 (QEMU, software emulation; not yet tested on real hardware):
+Status as of 2026-12-01, 8:09 PM Central (QEMU, software emulation; not yet tested on real hardware).
+Reference ISO `project-nomad-clone-0.1.0-test2-ubuntu26.04-amd64.iso` (2,276,823,040 bytes, sha256 `4f666ca80006d027ded994ba346541f49bc4970ee3c52692bc751e6b0d682ce6`).
 
 | Check | Result |
 |---|---|
-| Live boot to the Calamares installer, UEFI (OVMF) | pass, no failed units |
-| Live boot to the Calamares installer, BIOS | pass, no failed units |
-| Unattended install to disk (UEFI) | pass |
-| Installed system boots, UEFI and BIOS | pass |
-| First-boot services: machine-id, SSH host keys, hostname, random secrets, GPU/SDR detect, container stack, Command Center | pass |
-| Survival library essentials download (130 books, sha256-verified) | pass; import into Books was still running |
-| Full first-boot content (Wikipedia via Kiwix, Books import, AI model), installed-system re-test on the final build | **in progress** |
-| `iso/hwdetect` unit tests: 142 real PCI IDs 2011-2026 + SDR table/udev | pass |
-| `radio-ai-gateway` tests | 29 pass, 1 skipped |
+| Live boot to the Calamares installer, UEFI (OVMF) | **pass**, no failed units |
+| Live boot to the Calamares installer, BIOS | **pass**, no failed units |
+| Unattended install to disk (UEFI) | **pass** (`NOMAD_AUTOINSTALL_OK`) |
+| Installed system boots, UEFI | **pass** |
+| Installed system boots, BIOS (same disk) | **pass** |
+| First-boot services (machine-id, SSH host keys, hostname, random secrets, GPU/SDR detect, container stack) | **pass** on UEFI and BIOS. Command Center answered HTTP 302 from the host on UEFI; a host-side curl to :8080 got a connection reset on BIOS even though the guest reported the Command Center healthy and the status page and all content packs were up. |
+| Survival library essentials (130 books, sha256-verified) | **pass** (download and import into Books) |
+| Wikipedia top-mini, Books app + random admin password, Ollama `llama3.2:1b` (CPU in the VM) | **pass** |
+| Full first-boot content complete, UEFI then BIOS re-boot | **pass** |
+| `iso/hwdetect` unit tests: 142 real PCI IDs 2011-2026 + SDR table/udev | **pass** (22 tests) |
+| `radio-ai-gateway` tests | **pass** (29 passed, 1 skipped) |
+
+One first-boot wrinkle, now fixed in this tree (not in the test2 ISO bytes above): `calibredb add` for Project Gutenberg EPUB *The Book of Camp-Lore and Woodcraft* (gutenberg-44215) exited non-zero after a worker traceback (`calibre_extensions` / ICU / Qt), even though the book had already been added. That left `nomad-library-firstboot` in a 15-minute retry loop and the status page stuck on "downloading". A retry then saw all 130 books already in the library and wrote the done marker. `nomad-library-import` now treats a non-zero `calibredb` exit as success when the book is present, and retries a failed add up to three times.
 
 ## Content and licensing rules
 Only content that may legally be redistributed is listed, and the device fetches it from the original

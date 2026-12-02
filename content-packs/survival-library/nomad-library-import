@@ -106,11 +106,25 @@ def main():
                          license_tag(it), COLLECTION_TAGS.get(it.get("collection"), "Classic")])
         cmd = base + ["add", "--duplicates", "--title", it["title"], "--authors", it["author"].replace(" / ", " & "),
                       "--tags", tags, "--identifier", f"nomad:{it['id']}", "--languages", "eng", path_in]
-        r = run(cmd)
-        if r.returncode != 0:
-            print(f"  FAIL {it['id']}: {r.stderr.strip()[-300:]}"); failed += 1; continue
+        r = None
+        for attempt in range(3):
+            r = run(cmd)
+            # calibredb often returns non-zero after a successful add because a worker
+            # traceback (page-count, native Qt/ICU extensions) is treated as failure.
+            added_ok = "Added book ids:" in (r.stdout or "") or already(base, it["id"])
+            if r.returncode == 0 or added_ok:
+                if r.returncode != 0:
+                    print(f"  warn {it['id']}: calibredb exit {r.returncode} after add; treating as success. stderr: {(r.stderr or '').strip()[-300:]}")
+                break
+            if attempt < 2:
+                import time; time.sleep(2 + attempt * 3)
+        else:
+            print(f"  FAIL {it['id']}: {(r.stderr or r.stdout or '').strip()[-500:]}"); failed += 1; continue
         # calibredb add prints "Added book ids: N"
-        bid = r.stdout.strip().split(":")[-1].strip().split(",")[0]
+        if "Added book ids:" in (r.stdout or ""):
+            bid = r.stdout.strip().split("Added book ids:")[-1].strip().split(",")[0]
+        else:
+            bid = run(base + ["search", f"identifiers:nomad:{it['id']}"]).stdout.strip().split(",")[0]
         meta = ["--field", f"comments:{comments(it)}"]
         if it.get("year"): meta += ["--field", f"pubdate:{it['year']}-06-15"]
         run(base + ["set_metadata", bid] + meta)
