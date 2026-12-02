@@ -8,6 +8,8 @@ import {
   IconFolder,
   IconGavel,
   IconHeart,
+  IconInfoCircle,
+  IconRadio,
   IconMapRoute,
   IconMovie,
   IconSettings,
@@ -35,6 +37,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
 
   const navigation = [
     ...(aiAssistantInstallStatus.isInstalled ? [{ name: aiAssistantName, href: '/settings/models', icon: IconWand, current: false }] : []),
+    { name: 'Radio Gateway', href: '/settings/radio', icon: IconRadio, current: false },
     { name: 'Supply Depot', href: '/supply-depot', icon: IconBox, current: false },
     { name: 'Benchmark', href: '/settings/benchmark', icon: IconChartBar, current: false },
     { name: 'Content Explorer', href: '/settings/zim/remote-explorer', icon: IconZoom, current: false },
@@ -58,6 +61,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     { name: 'Advanced', href: '/settings/advanced', icon: IconAdjustments, current: false },
     { name: 'API Reference', href: '/reference', icon: IconCode, current: false },
     { name: 'Support the Project', href: '/settings/support', icon: IconHeart, current: false },
+    { name: 'About Waypoint OS', href: '/settings/about', icon: IconInfoCircle, current: false },
     { name: 'Legal Notices', href: '/settings/legal', icon: IconGavel, current: false },
   ]
 

@@ -15,48 +15,50 @@ gateway. Install it, plug in a network cable once, and it sets itself up.
 | Area | What | Where |
 |---|---|---|
 | Installable ISO | Hybrid BIOS + UEFI (Secure Boot shim) live ISO, Calamares graphical installer, one-click unattended install, offline apt pool for GPU drivers, preloaded containers | [`iso/`](iso/README.md) |
-| Auto deploy | First-boot systemd units: machine-id, SSH host keys, hostname, random app/database secrets, container stack, content downloads, status page on :8090 | `iso/overlay/usr/lib/nomad/` |
+| Auto deploy | First-boot systemd units: machine-id, SSH host keys, hostname, random app/database secrets, container stack, content downloads, status page on :8099 (never shows the Books password) | `iso/overlay/usr/lib/nomad/` |
 | GPU auto-detect | PCI-ID tables for NVIDIA Fermi to Blackwell, AMD TeraScale to RDNA4/CDNA4, Intel Gen6 to Xe3 (consumer, workstation, datacenter, 2011-2026); picks driver branch and Ollama backend (CUDA / ROCm / Vulkan / CPU) | `iso/hwdetect/` |
 | SDR auto-detect | udev hotplug + SoapySDR: RTL-SDR, KrakenSDR, HackRF, Airspy/HF+, SDRplay (online driver), LimeSDR, PlutoSDR, USRP B2xx, bladeRF; starts OpenWebRX+ | `iso/hwdetect/data/sdr-usb.tsv` |
 | Free survival library | 245 legally redistributable books (US military/federal public-domain manuals, USDA bulletins, pre-1931 classics from Gutenberg and the Internet Archive incl. homesteading, CC BY-SA Wikibooks). Essentials tier (130 books, ~565 MB) downloads at first boot; `NOMAD_LIBRARY_TIER=full` in `/etc/nomad/library.env` gets all (~2.5 GB). sha256-verified | `content-packs/survival-library/`, `collections/survival-library.json` |
 | Your own books | Books app = Calibre-Web-Automated v4.0.8 with upload and a watched `books-inbox` drop folder; "Add Your Books" page at `/library` in the Command Center (PDF, EPUB, MOBI, AZW3, CBZ, DOCX, TXT...) | `admin/` |
-| Radio AI gateway (optional, off by default) | Speech-to-text -> Ollama -> Piper TTS over a radio, DTMF on/off (`*11` / `*10`), ham (Part 97) and business-band (Part 90) profiles, presets for Baofeng + AIOC/Digirig, CM108, SignaLink, VOX, Raspberry Pi GPIO, Motorola | [`radio-ai-gateway/`](radio-ai-gateway/README.md) |
+| Radio AI gateway (optional, off by default) | Speech-to-text -> Ollama -> Piper TTS over a radio, DTMF control (`*11` on, `*10` off, `*0` help, `*2` status, `*3` ID, `*99` kill TX, `*98` re-enable), ham (Part 97) and business-band (Part 90) profiles, presets for Baofeng + AIOC/Digirig, CM108, SignaLink, VOX, Raspberry Pi GPIO, Motorola. Runs as the `nomad_radio_gateway` container; configured and switched on/off from the Command Center | [`radio-ai-gateway/`](radio-ai-gateway/README.md), `iso/overlay/usr/lib/nomad/nomad-radio` |
+| Waypoint Command Center | Waypoint OS branding (logo, favicon, GRUB theme, Calamares). Home-screen tiles: **Survival Library** (counts, collections, Add Your Books), **Hardware** (GPU, driver and whether it is loaded, Ollama backend, model, SDRs), **Radio AI Gateway** (status, profile, preset, enable/disable, DTMF cheat sheet, license notice), **First-boot setup** (progress). **Settings > Radio Gateway** writes `/etc/radio-ai-gateway/config.yaml`; **Settings > About** credits Crosstalk Solutions | `admin/app/services/waypoint_service.ts`, `admin/inertia/components/waypoint/`, `admin/inertia/pages/settings/radio.tsx` |
 
 ## Build the ISO
-The ISO is about 2.3 GB, over GitHub's release-asset limit, so build it yourself
+The ISO is about 2 GB, over GitHub's release-asset limit, so build it yourself
 (Debian 13 / Ubuntu 24.04+ host, root, ~40 GB free, Docker for the dashboard image):
 ```sh
 git clone https://github.com/Sid3b00m/waypoint-os && cd waypoint-os/iso
 ./scripts/host-deps.sh
-sudo ./build.sh            # -> iso/artifacts/project-nomad-clone-<ver>-ubuntu26.04-amd64.iso (+ .sha256)
+sudo ./build.sh            # -> iso/artifacts/waypoint-os-<ver>-ubuntu26.04-amd64.iso (+ .sha256)
 ```
 Write it to a USB stick (`dd`, balenaEtcher, Ventoy) and boot. Details, boot menu and first-boot
 units: [iso/README.md](iso/README.md). The Wikibooks HTML that the ISO bundles is not in git; the
 device downloads it, or regenerate it with `content-packs/survival-library/build_library.py`.
 
-Reference build (internal file names still say `project-nomad-clone`):
-`project-nomad-clone-0.1.0-test2-ubuntu26.04-amd64.iso`, 2,276,823,040 bytes,
-sha256 `4f666ca80006d027ded994ba346541f49bc4970ee3c52692bc751e6b0d682ce6`. Your own build will differ unless you pin `UBUNTU_SNAPSHOT`.
+Reference build: `waypoint-os-0.1.0-test4-ubuntu26.04-amd64.iso`, 2,031,075,328 bytes,
+sha256 `7c71c37d86ace21a350945df37abba55e650d20f35c3add06cd46efc50998b6b`. Your own build will differ unless you pin `UBUNTU_SNAPSHOT`.
 
 ## Tested
-Status as of 2026-12-01, 8:09 PM Central (QEMU, software emulation; not yet tested on real hardware).
-Reference ISO `project-nomad-clone-0.1.0-test2-ubuntu26.04-amd64.iso` (2,276,823,040 bytes, sha256 `4f666ca80006d027ded994ba346541f49bc4970ee3c52692bc751e6b0d682ce6`).
+Status as of 2026-12-02 (test4 ISO above). Real hardware = a VM on a TrueNAS host with an
+NVIDIA Quadro RTX 4000 (Turing, 8 GB) passed through; QEMU = software emulation on a build host.
 
-| Check | Result |
-|---|---|
-| Live boot to the Calamares installer, UEFI (OVMF) | **pass**, no failed units |
-| Live boot to the Calamares installer, BIOS | **pass**, no failed units |
-| Unattended install to disk (UEFI) | **pass** (`NOMAD_AUTOINSTALL_OK`) |
-| Installed system boots, UEFI | **pass** |
-| Installed system boots, BIOS (same disk) | **pass** |
-| First-boot services (machine-id, SSH host keys, hostname, random secrets, GPU/SDR detect, container stack) | **pass** on UEFI and BIOS. Command Center answered HTTP 302 from the host on UEFI; a host-side curl to :8080 got a connection reset on BIOS even though the guest reported the Command Center healthy and the status page and all content packs were up. |
-| Survival library essentials (130 books, sha256-verified) | **pass** (download and import into Books) |
-| Wikipedia top-mini, Books app + random admin password, Ollama `llama3.2:1b` (CPU in the VM) | **pass** |
-| Full first-boot content complete, UEFI then BIOS re-boot | **pass** |
-| `iso/hwdetect` unit tests: 142 real PCI IDs 2011-2026 + SDR table/udev | **pass** (22 tests) |
-| `radio-ai-gateway` tests | **pass** (29 passed, 1 skipped) |
+| Check | Where | Result |
+|---|---|---|
+| Live boot: Waypoint GRUB theme + menu (graphical installer default, "Automatic install (erases disk)" entry), Calamares installer | QEMU BIOS + UEFI | **pass**, no failed units |
+| Unattended install to disk, then boot of the installed system | QEMU UEFI; real hardware | **pass** |
+| First-boot units (identity, GPU detect + driver, container stack, SDR detect) | QEMU; real hardware | **pass**, no failed systemd units |
+| GPU: Quadro RTX 4000 detected, `nvidia-580-open` installed from the offline pool and loaded (580.178.04), Ollama CUDA build, `llama3.2:3b` | real hardware | **pass**: `ollama ps` shows 100% GPU, ~118-119 tokens/s generation, model in 2.6 GB of VRAM |
+| Survival library essentials (130 books, sha256-verified, imported into Books) | real hardware | **pass**: 130 added, 0 failed, in about 14 minutes |
+| Command Center: Waypoint branding and the four home tiles (Hardware tile shows the real Quadro, driver loaded, CUDA), Radio Gateway settings, Add Your Books, About | QEMU; real hardware | **pass** |
+| Status page :8099 and `/status.json` never contain the Books password (only "set"; the password is behind "Show Books admin login" on `/library`) | QEMU; real hardware | **pass** |
+| Radio gateway: save settings -> `config.yaml`; Enable -> control file -> `nomad-radio-ctl.path` -> service builds the container, downloads speech models, starts it | QEMU | **pass**; with no radio sound card attached the gateway exits and the page says so (expected). Not yet tried with a real radio. |
+| Unit tests: hwdetect (22), host controller/status page (12), Command Center Waypoint + uploads (19), radio-ai-gateway (29 + 1 skipped) | build host | **pass** |
 
-One first-boot wrinkle, now fixed in this tree (not in the test2 ISO bytes above): `calibredb add` for Project Gutenberg EPUB *The Book of Camp-Lore and Woodcraft* (gutenberg-44215) exited non-zero after a worker traceback (`calibre_extensions` / ICU / Qt), even though the book had already been added. That left `nomad-library-firstboot` in a 15-minute retry loop and the status page stuck on "downloading". A retry then saw all 130 books already in the library and wrote the done marker. `nomad-library-import` now treats a non-zero `calibredb` exit as success when the book is present, and retries a failed add up to three times.
+Known limits: the Command Center has no login (same as upstream), so anyone on the LAN who can open it
+can reveal the Books password there. The radio gateway needs internet once (about 1 GB) or a
+`radio-ai-gateway.tar` on a `NOMAD-DATA` USB drive. The Hardware tile showed the driver version as "86"
+on the open NVIDIA module in test4; fixed in this tree (`nomad-gpu-apply` now reads `/sys/module/nvidia/version`).
+Some upstream pages still say Project N.O.M.A.D.
 
 ## Content and licensing rules
 Only content that may legally be redistributed is listed, and the device fetches it from the original

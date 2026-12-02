@@ -1,0 +1,7 @@
+[Unit]
+Description=Apply the radio gateway enable/disable request from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-radio apply

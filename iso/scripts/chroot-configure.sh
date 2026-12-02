@@ -65,28 +65,26 @@ fi
 # hwdetect CLI on PATH
 ln -sf /usr/lib/nomad/hwdetect/nomad-hwdetect /usr/local/bin/nomad-hwdetect
 ln -sf /usr/lib/nomad/nomad-content /usr/local/bin/nomad-content
-# Calamares branding logo (generated, no binary in git)
-python3 - <<'PY'
-import zlib, struct
-w = h = 96
-def px(x, y):
-    d = ((x - 48) ** 2 + (y - 48) ** 2) ** .5
-    return (159, 216, 168, 255) if 30 < d < 40 or (abs(x - 48) < 4 and 20 < y < 76) else (0, 0, 0, 0)
-raw = b"".join(b"\0" + b"".join(bytes(px(x, y)) for x in range(w)) for y in range(h))
-def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-open("/etc/calamares/branding/nomad/logo.png", "wb").write(png)
-PY
-# Radio AI gateway: optional + disabled. Example config only; enabling needs callsign/PIN/etc.
-if [[ -d /opt/radio-ai-gateway ]]; then
-  mkdir -p /etc/radio-ai-gateway
-  cp -n /opt/radio-ai-gateway/config.example.yaml /etc/radio-ai-gateway/config.example.yaml 2>/dev/null || true
+# Calamares branding (Waypoint OS artwork generated on the build host by branding/make-branding.py)
+if [[ -s /usr/share/nomad/branding/calamares-logo.png ]]; then
+  install -m644 /usr/share/nomad/branding/calamares-logo.png /etc/calamares/branding/nomad/logo.png
+  install -m644 /usr/share/nomad/branding/calamares-welcome.png /etc/calamares/branding/nomad/welcome.png
 fi
+# Radio AI gateway: optional, off until the user saves + enables it on the Command Center Radio page.
+# It runs as the nomad_radio_gateway container (image built/loaded on first enable by nomad-radio prepare;
+# no Python venv on the host). The Command Center writes /etc/radio-ai-gateway/config.yaml and
+# /var/lib/nomad/radio/control.json; nomad-radio-ctl.path applies it.
+if [[ -d /opt/radio-ai-gateway ]]; then
+  mkdir -p /etc/radio-ai-gateway /var/lib/nomad/radio
+  cp -n /opt/radio-ai-gateway/config.example.yaml /etc/radio-ai-gateway/config.example.yaml 2>/dev/null || true
+  install -m644 /opt/radio-ai-gateway/deploy/90-radio-ai.rules /etc/udev/rules.d/90-radio-ai.rules 2>/dev/null || true
+fi
+mkdir -p /etc/nomad/dashboard && chmod 700 /etc/nomad/dashboard
 # Services: installed system units are enabled by nomad-target-finalize; in the live image only the
 # live session runs. Enable the appliance units too (they carry ConditionKernelCommandLine=!boot=casper).
 systemctl enable nomad-live.service nomad-identity.service nomad-hwdetect.service nomad-gpu-online.service \
   nomad-stack.service nomad-content.service nomad-content.timer nomad-status.service nomad-sdr.service \
-  NetworkManager.service ssh.service avahi-daemon.service >/dev/null 2>&1
+  NetworkManager.service ssh.service avahi-daemon.service nomad-radio-ctl.path >/dev/null 2>&1
 [[ -f /etc/systemd/system/nomad-library-firstboot.service ]] && systemctl enable nomad-library-firstboot.service >/dev/null 2>&1
 systemctl disable radio-ai-gateway.service >/dev/null 2>&1 || true
 # docker/containerd must not start in the live session (no point, and it would write /var/lib/docker)
@@ -101,10 +99,10 @@ printf '[Unit]\nConditionKernelCommandLine=!boot=casper\n' > /etc/systemd/system
 # casper: live user + no first-login wizard
 cat > /etc/casper.conf <<'C'
 export USERNAME="nomad-live"
-export USERFULLNAME="Nomad live session"
+export USERFULLNAME="Waypoint OS live session"
 export HOST="nomad-live"
 export BUILD_SYSTEM="Ubuntu"
-export FLAVOUR="Nomad"
+export FLAVOUR="Waypoint OS"
 C
 # initramfs: casper + common storage/NIC modules
 update-initramfs -c -k "$KERNEL_ABI" 2>/dev/null || update-initramfs -u -k "$KERNEL_ABI"

@@ -13,11 +13,11 @@ echo "[finalize] enabling Nomad services"
 systemctl disable nomad-live.service 2>/dev/null || true
 systemctl enable nomad-identity.service nomad-hwdetect.service nomad-gpu-online.service nomad-stack.service \
   nomad-content.service nomad-content.timer nomad-status.service nomad-sdr.service \
-  nomad-library-firstboot.service docker.service containerd.service ssh.service NetworkManager.service avahi-daemon.service >/dev/null 2>&1 || true
+  nomad-library-firstboot.service nomad-radio-ctl.path docker.service containerd.service ssh.service NetworkManager.service avahi-daemon.service >/dev/null 2>&1 || true
 systemctl set-default multi-user.target >/dev/null
 : > /etc/machine-id; rm -f /etc/ssh/ssh_host_* /etc/nomad/secrets.env
 cat > /etc/default/grub.d/50-nomad.cfg <<'G'
-GRUB_DISTRIBUTOR="Project Nomad (Ubuntu 26.04)"
+GRUB_DISTRIBUTOR="Waypoint OS (Ubuntu 26.04)"
 GRUB_TIMEOUT=3
 GRUB_TIMEOUT_STYLE=menu
 GRUB_CMDLINE_LINUX_DEFAULT="quiet"

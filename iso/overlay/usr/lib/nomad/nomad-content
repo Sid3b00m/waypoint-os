@@ -143,7 +143,13 @@ def books_password():
     old = "".join(l for l in old.splitlines(True) if not l.startswith("BOOKS_"))
     fd = os.open(cred_f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.write(fd, (old + f"BOOKS_URL_PORT=8420\nBOOKS_USER=admin\nBOOKS_PASSWORD={pw}\n").encode()); os.close(fd)
-    log("books-password: default admin/admin123 replaced with a random password (see status page or /etc/nomad/credentials.env)")
+    # Copy for the Command Center only (mounted read-only into nomad_admin as /host/nomad-dashboard).
+    # The :8099 status page no longer shows it.
+    os.makedirs("/etc/nomad/dashboard", mode=0o700, exist_ok=True)
+    fd = os.open("/etc/nomad/dashboard/books.env.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, f"BOOKS_URL_PORT=8420\nBOOKS_USER=admin\nBOOKS_PASSWORD={pw}\n".encode()); os.close(fd)
+    os.replace("/etc/nomad/dashboard/books.env.tmp", "/etc/nomad/dashboard/books.env")
+    log("books-password: default admin/admin123 replaced with a random password (shown in the Command Center under Add Your Books; also /etc/nomad/credentials.env)")
     return True
 
 # ------------------------------------------------------------------ USB import

@@ -1,0 +1,34 @@
+{
+ "packs": {
+  "wikipedia": {
+   "attempts": 2,
+   "state": "done",
+   "detail": "top-mini installed",
+   "time": "01:24:10"
+  },
+  "books-app": {
+   "attempts": 1,
+   "state": "done",
+   "detail": "nomad_calibreweb running",
+   "time": "01:04:21"
+  },
+  "survival-library": {
+   "attempts": 7,
+   "state": "done",
+   "detail": "imported into Books",
+   "time": "02:06:18"
+  },
+  "ai-model": {
+   "attempts": 2,
+   "model_queued": "llama3.2:1b",
+   "state": "done",
+   "detail": "llama3.2:1b ready (cpu)",
+   "time": "01:24:11",
+   "model": "llama3.2:1b"
+  }
+ },
+ "usb": {},
+ "online": true,
+ "updated": "2026-12-02 02:06:18",
+ "downloads": []
+}

@@ -8,25 +8,25 @@ windowPlacement: center
 sidebar: widget
 navigation: widget
 strings:
-    productName:         "Project Nomad"
-    shortProductName:    "Nomad"
-    version:             "0.1.0-test2"
+    productName:         "Waypoint OS"
+    shortProductName:    "Waypoint"
+    version:             "0.1.0-test4"
     shortVersion:        "0.1"
-    versionedName:       "Project Nomad 0.1 (Ubuntu 26.04 base)"
-    shortVersionedName:  "Nomad 0.1"
+    versionedName:       "Waypoint OS 0.1 (Ubuntu 26.04 base)"
+    shortVersionedName:  "Waypoint OS 0.1"
     bootloaderEntryName: "ubuntu"
-    productUrl:          "https://github.com/Crosstalk-Solutions/project-nomad"
-    supportUrl:          "https://github.com/Crosstalk-Solutions/project-nomad/issues"
+    productUrl:          "https://github.com/Sid3b00m/waypoint-os"
+    supportUrl:          "https://github.com/Sid3b00m/waypoint-os/issues"
     releaseNotesUrl:     ""
     donateUrl:           ""
 images:
     productLogo:         "logo.png"
     productIcon:         "logo.png"
-    productWelcome:      "logo.png"
+    productWelcome:      "welcome.png"
 slideshow:               "show.qml"
 slideshowAPI: 2
 style:
-   SidebarBackground:        "#0f1412"
-   SidebarText:              "#e6efe9"
-   SidebarTextCurrent:       "#9fd8a8"
-   SidebarBackgroundCurrent: "#1f2a24"
+   SidebarBackground:        "#2a2a15"
+   SidebarText:              "#f7eedc"
+   SidebarTextCurrent:       "#e69556"
+   SidebarBackgroundCurrent: "#424420"

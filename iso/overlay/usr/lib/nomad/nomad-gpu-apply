@@ -69,6 +69,20 @@ case $NOMAD_OLLAMA_VARIANT in
   *)    rm -f "$NOMAD_STORAGE/.nomad-gpu-type" "$NOMAD_STORAGE/.nomad-amd-gfx";;
 esac
 
+# --- driver state for the Waypoint dashboard Hardware tile (/var/lib/nomad/hw/driver.json) ------------
+drv_loaded=false; drv_ver=""; gpu_mem=""
+if [[ -r /proc/driver/nvidia/version ]]; then
+  # /proc text is "... Open Kernel Module for x86_64  580.178.04 ..." - don't pick up the "86" in x86_64
+  drv_loaded=true; drv_ver=$(cat /sys/module/nvidia/version 2>/dev/null || grep -oE '[0-9]{3}\.[0-9]+(\.[0-9]+)?' /proc/driver/nvidia/version | head -1)
+  gpu_mem=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader 2>/dev/null | head -1)
+elif lsmod | grep -qE '^(amdgpu|i915|xe) '; then
+  drv_loaded=true; drv_ver=$(lsmod | awk '$1~/^(amdgpu|i915|xe)$/{print $1; exit}')
+fi
+mkdir -p "$NOMAD_STATE/hw"
+printf '{"variant":"%s","package":"%s","loaded":%s,"version":"%s","gpu_memory":"%s","updated":"%s"}\n' \
+  "$NOMAD_OLLAMA_VARIANT" "${NOMAD_NVIDIA_DRIVER:-in-kernel}" "$drv_loaded" "$drv_ver" "$gpu_mem" "$(date -Is)" \
+  > "$NOMAD_STATE/hw/driver.json.tmp" && mv "$NOMAD_STATE/hw/driver.json.tmp" "$NOMAD_STATE/hw/driver.json"
+
 # --- one guarded reboot per hardware fingerprint --------------------------------------------------
 if [[ $REBOOT == 1 ]]; then
   flag=$NOMAD_STATE/rebooted-for-$NOMAD_GPU_FINGERPRINT

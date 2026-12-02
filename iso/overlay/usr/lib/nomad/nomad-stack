@@ -6,6 +6,10 @@ NOMAD_TAG=stack; source /usr/lib/nomad/common.sh
 set -eo pipefail
 step stack running "preparing"
 mkdir -p "$NOMAD_DIR" "$NOMAD_STORAGE/logs" /etc/nomad
+# bind-mount sources for the Waypoint dashboard (see render-compose-template.py)
+mkdir -p /etc/nomad/dashboard /etc/radio-ai-gateway "$NOMAD_STATE/radio" "$NOMAD_DIR/collections"; chmod 700 /etc/nomad/dashboard
+# test4 builds had MakeDirectory= on nomad-radio-ctl.path, which made control.json a directory
+[[ -d $NOMAD_STATE/radio/control.json ]] && rmdir "$NOMAD_STATE/radio/control.json" 2>/dev/null || true
 SECRETS=/etc/nomad/secrets.env
 COMPOSE=$NOMAD_DIR/compose.yml
 rnd(){ tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$1"; }

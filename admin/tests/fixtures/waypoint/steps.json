@@ -1,0 +1,22 @@
+{
+ "identity": {
+  "state": "done",
+  "detail": "nomad-a51b",
+  "time": "2026-12-02 00:49:02"
+ },
+ "gpu": {
+  "state": "done",
+  "detail": "variant=cpu driver=in-kernel model=llama3.2:1b",
+  "time": "2026-12-02 00:49:04"
+ },
+ "stack": {
+  "state": "done",
+  "detail": "Command Center at http://10.0.2.15:8080",
+  "time": "2026-12-02 00:59:50"
+ },
+ "sdr": {
+  "state": "done",
+  "detail": "no SDR detected",
+  "time": "2026-12-02 00:59:56"
+ }
+}

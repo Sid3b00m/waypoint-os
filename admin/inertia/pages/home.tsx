@@ -28,6 +28,8 @@ import LinkTileModal from '~/components/LinkTileModal'
 import { IconPlus, IconPencil, IconTrash, IconExternalLink } from '@tabler/icons-react'
 import { useState } from 'react'
 import { linkTileColor } from '../../constants/link_tile_colors'
+import WaypointPanel from '~/components/waypoint/WaypointPanel'
+import type { WaypointOverview } from '../../types/waypoint'
 
 // Maps is a Core Capability (display_order: 4)
 const MAPS_ITEM = {
@@ -75,7 +77,7 @@ const SYSTEM_ITEMS = [
     to: '/easy-setup',
     target: '',
     description:
-      'Not sure where to start? Use the setup wizard to quickly configure your NOMAD!',
+      'Not sure where to start? Use the setup wizard to pick more content and apps.',
     icon: <IconBolt size={48} />,
     installed: true,
     displayOrder: 50,
@@ -95,7 +97,7 @@ const SYSTEM_ITEMS = [
     label: 'Docs',
     to: '/docs/home',
     target: '',
-    description: 'Read Project NOMAD manuals and guides',
+    description: 'Read the Waypoint OS and Project N.O.M.A.D. manuals and guides',
     icon: <IconHelp size={48} />,
     installed: true,
     displayOrder: 52,
@@ -105,7 +107,7 @@ const SYSTEM_ITEMS = [
     label: 'Settings',
     to: '/settings/system',
     target: '',
-    description: 'Configure your NOMAD settings',
+    description: 'Radio gateway, apps, updates and system settings',
     icon: <IconSettings size={48} />,
     installed: true,
     displayOrder: 53,
@@ -134,6 +136,8 @@ export default function Home(props: {
   // installing (curated Medicine tier). Gates the two medical-reference tiles
   // below so they only appear once the data exists.
   drugReferenceInstalled: boolean
+  // Waypoint OS tiles; null when the overview could not be read.
+  waypoint?: WaypointOverview | null
 }) {
   const items: DashboardItem[] = []
   const updateInfo = useUpdateAvailable();
@@ -241,6 +245,7 @@ export default function Home(props: {
   return (
     <AppLayout>
       <Head title="Command Center" />
+      <WaypointPanel initial={props.waypoint ?? null} />
       {
         updateInfo?.updateAvailable && (
           <div className='flex justify-center items-center p-4 w-full'>

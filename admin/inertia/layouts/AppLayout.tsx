@@ -46,18 +46,23 @@ export default function AppLayout({
         onClick={() => router.visit('/home')}
       >
         <img
-          src="/nomad-primary.svg"
-          alt="Project NOMAD Logo"
-          className={compact ? 'h-12 w-12 object-contain' : 'h-40 w-40 object-contain'}
+          src="/waypoint-logo.svg"
+          alt="Waypoint OS logo"
+          className={compact ? 'h-12 w-12 object-contain' : 'h-28 w-28 object-contain'}
         />
-        <h1
-          className={classNames(
-            'font-bold text-desert-green',
-            compact ? 'text-2xl' : 'text-5xl'
+        <div className={classNames('flex flex-col', compact ? 'items-start' : 'items-center')}>
+          <h1
+            className={classNames(
+              'font-bold text-desert-green leading-tight',
+              compact ? 'text-2xl' : 'text-5xl'
+            )}
+          >
+            Waypoint OS
+          </h1>
+          {!compact && (
+            <p className="text-lg text-text-secondary">Command Center &middot; offline survival knowledge and AI</p>
           )}
-        >
-          Command Center
-        </h1>
+        </div>
       </div>
       <hr className={
         classNames(

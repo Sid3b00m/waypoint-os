@@ -1,0 +1,40 @@
+{
+ "gpus": [
+  {
+   "slot": "0000:00:01.0",
+   "vendor": "bochs/qemu-std",
+   "pci_id": "1234:1111",
+   "family": "virtual/BMC display",
+   "generation": "-",
+   "kernel_driver": "bochs-drm",
+   "driver_pkg": null,
+   "driver_source": "none",
+   "compute": "cpu",
+   "ollama_variant": "cpu",
+   "discrete": false,
+   "hsa_override": null,
+   "gfx": null,
+   "notes": [
+    "display-only adapter; no compute"
+   ],
+   "kernel_params": []
+  }
+ ],
+ "primary": null,
+ "nvidia_driver": null,
+ "admin_gpu_marker": "none",
+ "amd_gfx": null,
+ "kernel_params": [],
+ "ollama": {
+  "variant": "cpu",
+  "image": "ollama/ollama:0.33.3",
+  "env": [],
+  "devices": [],
+  "gpus": null
+ },
+ "default_model": "llama3.2:1b",
+ "model_budget_gb": 2.9,
+ "warnings": [],
+ "vram_gb": null,
+ "fingerprint": "4e28a0e96fd702f5"
+}

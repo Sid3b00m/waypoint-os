@@ -73,8 +73,8 @@ RUN set -eux; \
     /usr/local/bin/pmtiles version
 
 # Labels
-LABEL org.opencontainers.image.title="Project NOMAD" \
-      org.opencontainers.image.description="The Project NOMAD Official Docker image" \
+LABEL org.opencontainers.image.title="Waypoint OS Command Center" \
+      org.opencontainers.image.description="Waypoint OS Command Center, based on Project N.O.M.A.D. by Crosstalk Solutions" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.revision="${VCS_REF}" \
@@ -110,6 +110,9 @@ COPY README.md /app/README.md
 # Empty Calibre library, seeded into storage/books on Calibre-Web install
 # (see DockerService._runPreinstallActions__CalibreWeb)
 COPY install/calibre-empty-library/metadata.db /app/assets/calibre/metadata.db
+
+# Waypoint OS: survival library spec (fallback for the home tile when the host copy isn't mounted)
+COPY collections/survival-library.json /app/assets/survival-library.json
 
 # Copy entrypoint script and ensure it's executable
 COPY install/entrypoint.sh /usr/local/bin/entrypoint.sh

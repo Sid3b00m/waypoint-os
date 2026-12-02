@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tiny first-boot status page on :8099 (also /status.json). Read-only; no external assets."""
+"""Waypoint OS first-boot status page on :8099 (also /status.json). Read-only; no external assets.
+Never exposes secrets: the Books admin password is shown only inside the Command Center (:8080)."""
 import html, json, os, subprocess, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -9,12 +10,17 @@ def j(path, default=None):
         return json.load(open(path))
     except Exception:
         return default
+SECRET_KEYS = ("PASSWORD", "SECRET", "TOKEN", "KEY")
 def creds():
+    """Non-secret Books login facts only (user + port). Passwords never leave this function."""
     out = {}
     try:
-        for l in open("/etc/nomad/credentials.env"):
+        for l in open(os.environ.get("NOMAD_CREDENTIALS_FILE", "/etc/nomad/credentials.env")):
             k, _, v = l.strip().partition("=")
-            out[k] = v
+            if k and not any(x in k.upper() for x in SECRET_KEYS):
+                out[k] = v
+            elif k.startswith("BOOKS_PASSWORD") and v:
+                out["BOOKS_PASSWORD_SET"] = "1"
     except OSError:
         pass
     return out
@@ -66,10 +72,11 @@ def page(s):
     gpu = "".join(f"<tr><td>{e(x['pci_id'])}</td><td>{e(x['vendor'])} {e(x['family'])}</td><td>{e(x['compute'])}</td><td>{e(x.get('driver_pkg') or x['kernel_driver'])}</td><td>{e('; '.join(x['notes']))}</td></tr>" for x in g.get("gpus", []))
     sdr = "".join(f"<tr><td>{e(x['vid'])}:{e(x['pid'])}</td><td>{e(x['device'])}</td><td>{e(x['soapy'])}</td></tr>" for x in (s["sdr"] or {}).get("sdrs", [])) or "<tr><td colspan=3>none detected</td></tr>"
     b = s["books"]
-    books = (f"<p>Books app: <a href='http://{e(s['ip'])}:8420'>http://{e(s['ip'])}:8420</a> &nbsp; user <b>{e(b.get('BOOKS_USER','admin'))}</b> "
-             f"password <b><code>{e(b['BOOKS_PASSWORD'])}</code></b> (randomized at first boot; change it in the Books app)</p>") if b.get("BOOKS_PASSWORD") else "<p>Books app: password not set yet.</p>"
-    return f"""<!doctype html><html><head><meta charset=utf-8><meta http-equiv=refresh content=5><title>Nomad setup - {e(s['host'])}</title><style>{CSS}</style></head><body>
-<h1>Project Nomad &mdash; {e(s['host'])}</h1>
+    books = (f"<p>Books app: <a href='http://{e(s['ip'])}:8420'>http://{e(s['ip'])}:8420</a> &nbsp; user <b>{e(b.get('BOOKS_USER','admin'))}</b>. "
+             f"The password was randomized at first boot; open the Command Center &rarr; <a href='http://{e(s['ip'])}:8080/library'>Add Your Books</a> to see it.</p>") \
+        if b.get("BOOKS_PASSWORD_SET") else "<p>Books app: password not set yet.</p>"
+    return f"""<!doctype html><html><head><meta charset=utf-8><meta http-equiv=refresh content=5><title>Waypoint OS setup - {e(s['host'])}</title><style>{CSS}</style></head><body>
+<h1>Waypoint OS setup &mdash; {e(s['host'])}</h1>
 <p>Command Center: <a href='http://{e(s['ip'])}:8080'>http://{e(s['ip'])}:8080</a> &nbsp;|&nbsp; Logs: <a href='http://{e(s['ip'])}:9999'>Dozzle :9999</a>
  &nbsp;|&nbsp; Content: <b class='{'done' if s['content_done'] else 'downloading'}'>{'complete' if s['content_done'] else 'in progress'}</b>
  &nbsp;|&nbsp; Internet: {'yes' if s['content'].get('online') else 'no'}</p>{books}

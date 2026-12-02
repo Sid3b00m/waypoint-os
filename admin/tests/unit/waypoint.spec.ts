@@ -1,0 +1,164 @@
+import * as assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { parse } from 'yaml'
+
+import {
+  DTMF_COMMANDS,
+  RADIO_PRESETS,
+  defaultRadioSettings,
+  isSameOriginRequest,
+  isoVersion,
+  parseEnvFile,
+  renderRadioConfigYaml,
+  summarizeFirstBoot,
+  summarizeGpu,
+  summarizeLibrary,
+  summarizeSdr,
+  validateRadioSettings,
+} from '../../app/utils/waypoint.js'
+
+const fx = (n: string) => JSON.parse(readFileSync(new URL(`../fixtures/waypoint/${n}`, import.meta.url), 'utf-8'))
+const spec = JSON.parse(readFileSync(new URL('../../../collections/survival-library.json', import.meta.url), 'utf-8'))
+
+test('GPU summary: Quadro RTX 4000 -> CUDA, nvidia-580-open, friendly name', () => {
+  const g = summarizeGpu(fx('gpu-quadro-rtx4000.json'), { loaded: true, version: '580.95.05', gpu_memory: '8192 MiB' })
+  assert.equal(g.detected, true)
+  assert.equal(g.name, 'NVIDIA Quadro RTX 4000')
+  assert.equal(g.family, 'Turing')
+  assert.equal(g.ollamaVariant, 'cuda')
+  assert.equal(g.driverPackage, 'nvidia-580-open')
+  assert.equal(g.driverLoaded, true)
+  assert.equal(g.driverVersion, '580.95.05')
+  assert.equal(g.defaultModel, 'llama3.2:3b')
+  assert.equal(g.others.length, 1) // the QEMU display adapter
+})
+
+test('GPU summary: VM with display-only adapter -> CPU, no crash on missing driver.json', () => {
+  const g = summarizeGpu(fx('gpu-qemu-cpu.json'), null)
+  assert.equal(g.detected, false)
+  assert.equal(g.ollamaVariant, 'cpu')
+  assert.equal(g.driverLoaded, null)
+  assert.match(g.name, /display only/)
+  assert.equal(summarizeGpu(null, null).name, 'Not detected yet')
+})
+
+test('SDR summary', () => {
+  const s = summarizeSdr({ sdrs: [{ vid: '0bda', pid: '2838', device: 'RTL-SDR (RTL2832U)', soapy: 'rtlsdr', serial: '00000001' }], count: 1, needs_online_install: [], krakensdr: false })
+  assert.equal(s.count, 1)
+  assert.equal(s.devices[0].usb, '0bda:2838')
+  assert.equal(summarizeSdr(null).count, 0)
+})
+
+test('library summary before first boot comes from the canonical spec (2026-12-01b)', () => {
+  const l = summarizeLibrary(spec, null, null)
+  assert.equal(l.specVersion, '2026-12-01b')
+  assert.equal(l.tier, 'essentials')
+  assert.equal(l.tierCount, spec.tiers.essentials.count)
+  assert.equal(l.state, 'not-started')
+  const ids = l.collections.map((c) => c.id)
+  assert.ok(ids.includes('us-military'), 'US military manuals listed')
+  assert.ok(ids.includes('internet-archive-pd'), 'Internet Archive homesteading listed')
+  assert.equal(l.collections.reduce((n, c) => n + c.count, 0), spec.tiers.essentials.count)
+})
+
+test('library summary after download/import', () => {
+  const items = spec.items.filter((i: any) => (i.tier || 'essentials') === 'essentials' && i.collection !== 'hesperian')
+  const local = { ...spec, items, installed_tier: 'essentials', failed_ids: [] }
+  const half = Object.fromEntries(items.slice(0, 10).map((i: any) => [i.id, i.sha256]))
+  assert.equal(summarizeLibrary(spec, local, half).state, 'importing')
+  const all = Object.fromEntries(items.map((i: any) => [i.id, i.sha256]))
+  const done = summarizeLibrary(spec, local, all)
+  assert.equal(done.state, 'ready')
+  assert.equal(done.imported, items.length)
+  assert.equal(done.downloaded, items.length)
+})
+
+test('first-boot summary from real QEMU test state', () => {
+  const fb = summarizeFirstBoot(fx('steps.json'), fx('content-state.json'), true)
+  assert.equal(fb.complete, true)
+  assert.equal(fb.done, fb.total)
+  assert.deepEqual(fb.steps.map((s) => s.key), ['identity', 'gpu', 'stack', 'sdr', 'wikipedia', 'books-app', 'survival-library', 'ai-model'])
+  const early = summarizeFirstBoot({ identity: { state: 'done' }, gpu: { state: 'running', detail: 'installing nvidia-580-open' } }, null, false)
+  assert.equal(early.complete, false)
+  assert.equal(early.steps.find((s) => s.key === 'gpu')!.state, 'running')
+  assert.equal(early.steps.find((s) => s.key === 'survival-library')!.state, 'pending')
+})
+
+test('env + build.env parsing', () => {
+  assert.deepEqual(parseEnvFile('# c\nBOOKS_USER=admin\nBOOKS_PASSWORD=abc=def\n'), { BOOKS_USER: 'admin', BOOKS_PASSWORD: 'abc=def' })
+  assert.equal(isoVersion('NOMAD_ISO_VERSION="0.1.0-test4"\nX=1'), '0.1.0-test4')
+  assert.equal(isoVersion(null), null)
+})
+
+test('same-origin guard blocks cross-site browser requests only', () => {
+  assert.equal(isSameOriginRequest({ host: '10.0.0.5:8080', secFetchSite: 'same-origin' }), true)
+  assert.equal(isSameOriginRequest({ host: '10.0.0.5:8080', secFetchSite: 'cross-site' }), false)
+  assert.equal(isSameOriginRequest({ host: '10.0.0.5:8080', origin: 'http://10.0.0.5:8080' }), true)
+  assert.equal(isSameOriginRequest({ host: '10.0.0.5:8080', origin: 'http://evil.example' }), false)
+  assert.equal(isSameOriginRequest({ host: '10.0.0.5:8080', referer: 'http://evil.example/x' }), false)
+  assert.equal(isSameOriginRequest({ host: '10.0.0.5:8080' }), true) // curl on the LAN
+})
+
+test('radio defaults cannot be enabled until licensed details are filled in', () => {
+  const v = validateRadioSettings(defaultRadioSettings('llama3.2:3b'))
+  assert.deepEqual(v.errors, {})
+  assert.ok(v.enableBlockers.some((b) => /call sign/.test(b)))
+  assert.ok(v.enableBlockers.some((b) => /control operator/.test(b)))
+  assert.ok(v.enableBlockers.some((b) => /license notice/.test(b)))
+  assert.equal(v.settings.llm_url, 'http://127.0.0.1:11434')
+})
+
+test('valid ham setup has no blockers and renders a Part 97 config', () => {
+  const v = validateRadioSettings({ ...defaultRadioSettings(), callsign: 'kf0abc', control_operator: 'KF0ABC', dtmf_pin: '4821', license_ack: true, frequency_mhz: '146.52' })
+  assert.deepEqual(v.errors, {})
+  assert.deepEqual(v.enableBlockers, [])
+  assert.equal(v.settings.callsign, 'KF0ABC')
+  const cfg = parse(renderRadioConfigYaml(v.settings))
+  assert.equal(cfg.profile, 'profiles/ham.yaml')
+  assert.equal(cfg.hardware, 'hardware/baofeng-aioc.yaml')
+  assert.equal(cfg.regulatory.id.interval_s, 600)
+  assert.equal(cfg.regulatory.frequency.mhz, 146.52)
+  assert.equal(cfg.ai.start_enabled, false)
+  assert.equal(cfg.dtmf.pin, '4821')
+  assert.deepEqual(Object.keys(cfg.dtmf.codes).sort(), ['*0', '*10', '*11', '*2', '*3', '*98', '*99'])
+  assert.equal(cfg.dtmf.codes['*99'], 'kill')
+  assert.equal(cfg.llm.endpoints[0].url, 'http://127.0.0.1:11434')
+})
+
+test('ham ID interval is capped at 10 minutes, business at 15 (97.119 / 90.425)', () => {
+  assert.ok(validateRadioSettings({ id_interval_min: 11 }).errors.id_interval_min)
+  assert.equal(Object.keys(validateRadioSettings({ id_interval_min: 10 }).errors).length, 0)
+  assert.equal(Object.keys(validateRadioSettings({ profile: 'business', id_interval_min: 15 }).errors).length, 0)
+  assert.ok(validateRadioSettings({ profile: 'business', id_interval_min: 16 }).errors.id_interval_min)
+  assert.ok(validateRadioSettings({ id_interval_min: 1 }).errors.id_interval_min)
+})
+
+test('business band needs licensed frequencies, company and a Part 90 certified radio', () => {
+  const base = { ...defaultRadioSettings(), profile: 'business', hardware: 'motorola-xpr', callsign: 'WQAB123', license_ack: true, id_interval_min: 15 }
+  const v1 = validateRadioSettings(base)
+  assert.ok(v1.enableBlockers.some((b) => /company/.test(b)))
+  assert.ok(v1.enableBlockers.some((b) => /frequencies/.test(b)))
+  assert.ok(v1.enableBlockers.some((b) => /Part 90 certified/.test(b)))
+  const v2 = validateRadioSettings({ ...base, company_name: 'Acme', licensed_mhz: '451.1250, 456.125', certified_radio_ack: true, frequency_mhz: 462.5 })
+  assert.ok(v2.enableBlockers.some((b) => /not one of your licensed/.test(b)))
+  const v3 = validateRadioSettings({ ...base, company_name: 'Acme', licensed_mhz: '451.1250, 456.125', certified_radio_ack: true, frequency_mhz: 451.125 })
+  assert.deepEqual(v3.enableBlockers, [])
+  const cfg = parse(renderRadioConfigYaml(v3.settings))
+  assert.equal(cfg.profile, 'profiles/business.yaml')
+  assert.deepEqual(cfg.regulatory.frequency.licensed_mhz, [451.125, 456.125])
+  assert.equal(cfg.regulatory.id.interval_s, 900)
+  assert.equal(cfg.station.company_name, 'Acme')
+  // Baofeng on Part 90 gets a warning
+  assert.ok(validateRadioSettings({ ...base, hardware: 'baofeng-aioc' }).warnings.some((w) => /not Part 90 certified/.test(w)))
+})
+
+test('radio input validation rejects junk and path tricks', () => {
+  const v = validateRadioSettings({ callsign: 'not a call', dtmf_pin: '12ab', serial_port: '/dev/../etc/shadow', llm_url: 'file:///etc/passwd', llm_model: 'x; rm -rf /', hardware: 'nope', assistant_name: 'a\nb' })
+  for (const k of ['callsign', 'dtmf_pin', 'serial_port', 'llm_url', 'llm_model', 'hardware', 'assistant_name']) assert.ok(v.errors[k], k)
+})
+
+test('every hardware preset and DTMF command from the brief exists', () => {
+  assert.deepEqual(RADIO_PRESETS.map((p) => p.id).sort(), ['baofeng-aioc', 'baofeng-digirig', 'cm108-generic', 'generic-vox', 'motorola-xpr', 'rpi-gpio', 'signalink'])
+  assert.deepEqual(DTMF_COMMANDS.map((c) => c.code), ['*11', '*10', '*0', '*2', '*3', '*99', '*98'])
+})

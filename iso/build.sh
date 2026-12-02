@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Project Nomad clone - live/installer ISO build (Ubuntu 26.04 + Calamares + preloaded Nomad stack)
+# Waypoint OS (Project Nomad clone) - live/installer ISO build (Ubuntu 26.04 + Calamares + preloaded Nomad stack)
 # Usage: sudo ./build.sh [all|rootfs|configure|pool|images|squashfs|iso|clean]   (default: all)
 # Requires a Debian/Ubuntu build host with: mmdebstrap xorriso squashfs-tools mtools dosfstools
 #   grub-pc-bin grub-efi-amd64-bin skopeo ubuntu-keyring (scripts/host-deps.sh installs them)
@@ -75,6 +75,10 @@ stage_configure(){
   # shipped survival-library manifest. Backcountry 101 is not in the manifest at all (permission pending).
   python3 "$HERE/scripts/filter-library-manifest.py" "$NOMAD_SRC/collections/survival-library.json" \
      "$ROOTFS/usr/share/nomad/collections/survival-library.json"
+  # Waypoint OS artwork (GRUB background, Calamares logo/welcome) + logo files
+  rm -rf "$ROOTFS/usr/share/nomad/branding"; mkdir -p "$ROOTFS/usr/share/nomad/branding"
+  python3 "$HERE/branding/make-branding.py" "$ROOTFS/usr/share/nomad/branding"
+  cp "$HERE"/branding/waypoint-logo.svg "$HERE"/branding/waypoint-logo-*.png "$ROOTFS/usr/share/nomad/branding/"
   install -m755 "$HERE/scripts/chroot-configure.sh" "$ROOTFS/tmp/chroot-configure.sh"
   cp "$HERE/config/build.env" "$ROOTFS/tmp/build.env"
   in_chroot /bin/bash /tmp/chroot-configure.sh

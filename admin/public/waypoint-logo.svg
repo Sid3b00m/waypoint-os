@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Waypoint OS">
+  <title>Waypoint OS</title>
+  <!-- map pin -->
+  <path d="M128 12C76 12 36 51 36 102c0 66 80 130 88 140a5 5 0 0 0 8 0c8-10 88-74 88-140 0-51-40-90-92-90z" fill="#424420"/>
+  <circle cx="128" cy="102" r="66" fill="#f7eedc"/>
+  <circle cx="128" cy="102" r="66" fill="none" stroke="#a84a12" stroke-width="6"/>
+  <!-- compass rose -->
+  <g transform="translate(128 102)">
+    <polygon points="0,-56 10,-10 0,0 -10,-10" fill="#a84a12"/>
+    <polygon points="0,56 10,10 0,0 -10,10" fill="#424420"/>
+    <polygon points="56,0 10,-10 0,0 10,10" fill="#6d7042"/>
+    <polygon points="-56,0 -10,-10 0,0 -10,10" fill="#6d7042"/>
+    <circle r="7" fill="#f7eedc" stroke="#424420" stroke-width="4"/>
+  </g>
+</svg>

@@ -15,6 +15,7 @@ import DownloadsController from '#controllers/downloads_controller'
 import EasySetupController from '#controllers/easy_setup_controller'
 import HomeController from '#controllers/home_controller'
 import LibraryController from '#controllers/library_controller'
+import WaypointController from '#controllers/waypoint_controller'
 import MapsController from '#controllers/maps_controller'
 import NomadMdController from '#controllers/nomad_md_controller'
 import OllamaController from '#controllers/ollama_controller'
@@ -98,7 +99,7 @@ transmit.registerRoutes()
 
 router.get('/', [HomeController, 'index'])
 router.get('/home', [HomeController, 'home'])
-router.on('/about').renderInertia('about')
+router.on('/about').redirectToPath('/settings/about')
 router.get('/chat', [ChatsController, 'inertia'])
 router.get('/maps', [MapsController, 'index'])
 router.get('/supply-depot', [SupplyDepotController, 'index'])
@@ -115,6 +116,41 @@ router
     })
   })
   .prefix('/api/library')
+
+// Waypoint OS: home tiles (hardware, survival library, radio, first-boot), Radio settings, About.
+router.get('/radio', ({ response }) => response.redirect('/settings/radio'))
+router
+  .group(() => {
+    documented(router.get('/overview', [WaypointController, 'overview']), {
+      summary: 'Waypoint OS overview: detected GPU/SDR, survival library counts, first-boot progress, radio gateway status',
+      tags: ['waypoint'],
+    })
+    documented(router.get('/books-credentials', [WaypointController, 'booksCredentials']), {
+      summary: 'Books app admin login (Command Center only; same-origin requests)',
+      tags: ['waypoint'],
+    })
+  })
+  .prefix('/api/waypoint')
+router
+  .group(() => {
+    documented(router.get('/', [WaypointController, 'radioStatus']), {
+      summary: 'Radio AI gateway settings and status',
+      tags: ['radio'],
+    })
+    documented(router.put('/config', [WaypointController, 'saveRadio']), {
+      summary: 'Validate and write /etc/radio-ai-gateway/config.yaml',
+      tags: ['radio'],
+    })
+    documented(router.post('/enable', [WaypointController, 'enableRadio']), {
+      summary: 'Request the host to enable and start the radio gateway service',
+      tags: ['radio'],
+    })
+    documented(router.post('/disable', [WaypointController, 'disableRadio']), {
+      summary: 'Request the host to stop and disable the radio gateway service',
+      tags: ['radio'],
+    })
+  })
+  .prefix('/api/radio')
 router.on('/knowledge-base').redirectToPath('/chat?knowledge_base=true') // redirect for legacy knowledge-base links
 
 router.get('/easy-setup', [EasySetupController, 'index'])
@@ -154,6 +190,8 @@ router
     router.get('/system', [SettingsController, 'system'])
     router.on('/apps').redirectToPath('/supply-depot') // superseded by Supply Depot
     router.get('/legal', [SettingsController, 'legal'])
+    router.get('/radio', [WaypointController, 'radioPage'])
+    router.get('/about', [WaypointController, 'aboutPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])
     router.get('/update', [SettingsController, 'update'])

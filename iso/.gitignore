@@ -3,3 +3,5 @@ artifacts/*.iso
 artifacts/*.manifest
 artifacts/test-*/
 __pycache__/
+xfer/
+artifacts/*.sha256

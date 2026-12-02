@@ -1,7 +1,7 @@
 # Container images preloaded onto the ISO as docker-archive tarballs (docker load at first boot).
 # Format: <local-name> <image-ref>   "build:" = built from our nomad-clone tree by scripts/build-admin-image.sh
 # fetch-images.sh resolves registry images by digest and records them in images.lock.
-admin           build:localhost/project-nomad-clone-admin:0.1.0-test2
+admin           build:localhost/waypoint-os-admin:0.1.0-test4
 updater         ghcr.io/crosstalk-solutions/project-nomad-sidecar-updater:1.0.0
 disk-collector  ghcr.io/crosstalk-solutions/project-nomad-disk-collector:1.31.1
 mysql           docker.io/library/mysql:8.0

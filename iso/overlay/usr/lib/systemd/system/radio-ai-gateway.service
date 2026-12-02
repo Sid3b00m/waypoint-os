@@ -1,16 +1,26 @@
 [Unit]
-Description=Radio AI gateway (ham / business-band voice AI) - OPTIONAL, disabled by default
+Description=Waypoint OS radio AI gateway (ham Part 97 / business Part 90) - container nomad_radio_gateway
 Documentation=file:///opt/radio-ai-gateway/README.md
-After=network-online.target nomad-stack.service sound.target
+# Enabled/disabled from the Command Center Radio page (nomad-radio-ctl.path -> nomad-radio apply).
+After=network-online.target docker.service nomad-stack.service sound.target
 Wants=network-online.target
+Requires=docker.service
+# don't rebuild/re-download forever if something is broken
+StartLimitIntervalSec=30min
+StartLimitBurst=5
 ConditionPathExists=/etc/radio-ai-gateway/config.yaml
+ConditionKernelCommandLine=!boot=casper
 
 [Service]
-WorkingDirectory=/opt/radio-ai-gateway
-ExecStart=/opt/radio-ai-gateway/.venv/bin/radio-ai-gateway run --config /etc/radio-ai-gateway/config.yaml
+Type=simple
+# prepare may build the container image / download speech models on first start
+TimeoutStartSec=45min
+ExecStartPre=/usr/lib/nomad/nomad-radio prepare
+ExecStart=/usr/lib/nomad/nomad-radio run
+ExecStop=-/usr/bin/docker stop -t 15 nomad_radio_gateway
+ExecStopPost=/usr/lib/nomad/nomad-radio stopped
 Restart=on-failure
-RestartSec=10
-SupplementaryGroups=audio dialout plugdev
+RestartSec=60
 
 [Install]
 WantedBy=multi-user.target

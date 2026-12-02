@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch for radio gateway enable/disable requests from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Path]
+PathChanged=/var/lib/nomad/radio/control.json
+# No MakeDirectory=: with PathChanged= systemd would mkdir control.json itself.
+# /var/lib/nomad/radio comes from tmpfiles.d/nomad-radio.conf.
+
+[Install]
+WantedBy=multi-user.target

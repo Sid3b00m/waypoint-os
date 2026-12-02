@@ -1,7 +1,7 @@
-# Project Nomad clone: installable ISO
+# Waypoint OS: installable ISO
 
-One script builds a bootable **Ubuntu 26.04 LTS** live/installer ISO. It installs the Nomad
-platform to disk and then sets the box up on its own at first boot. It is lean: just the OS, the
+One script builds a bootable **Ubuntu 26.04 LTS** live/installer ISO. It installs the Waypoint OS
+platform (based on Project N.O.M.A.D. by Crosstalk Solutions) to disk and then sets the box up on its own at first boot. It is lean: just the OS, the
 Nomad management stack, GPU/SDR drivers and firmware, and the installer. Content (Wikipedia, the
 survival library, AI models, maps) is **not** on the ISO. The box downloads it at first boot, or
 imports it from a USB drive labelled `NOMAD-DATA`.
@@ -16,23 +16,33 @@ sudo ./build.sh <stage>         # re-run one stage
 sudo PRELOAD_OPTIONAL=1 ./build.sh images squashfs iso   # also bake Books/Ollama/OpenWebRX images in (+~3 GB)
 sudo REBUILD_ADMIN=1 ./build.sh images                  # rebuild the Command Center image from ../admin
 ```
-Output: `artifacts/project-nomad-clone-<ver>-ubuntu26.04-amd64.iso` + `.sha256` + `.manifest`.
+Output: `artifacts/waypoint-os-<ver>-ubuntu26.04-amd64.iso` + `.sha256` + `.manifest`.
 All pins are in `config/` (`build.env`, `packages.txt`, `images.list`/`images.lock`, `content-manifest.yaml`).
 For a byte-stable package set, set `UBUNTU_SNAPSHOT` (snapshot.ubuntu.com). CI: `../.github/workflows/iso-build.yml`.
 
 | Stage | What it does |
 |---|---|
 | rootfs | `mmdebstrap` Ubuntu 26.04 (main/restricted/universe/multiverse + Docker CE repo), pinned kernel/Docker, selected firmware, SDR stack, Calamares |
-| configure | copies `overlay/`, hwdetect, compose template, survival-library scripts, the radio gateway (disabled); runs `scripts/chroot-configure.sh` |
+| configure | copies `overlay/`, hwdetect, compose template, survival-library scripts, the radio gateway (off until enabled in Settings > Radio Gateway); runs `scripts/chroot-configure.sh` |
 | pool | `scripts/make-pool.sh`: offline apt repo at `/usr/share/nomad/pool` (NVIDIA 580 closed + 580 open modules for the pinned kernel, NVIDIA Container Toolkit, grub-pc) |
 | images | builds the Command Center from **our** `admin/` tree (`scripts/build-admin-image.sh`), fetches the rest with `skopeo` by digest into docker-archive tarballs |
 | squashfs | scrubs machine-id, SSH keys, secrets and logs, then xz squashfs |
 | iso | `scripts/make-iso.sh`: GRUB BIOS El Torito + hybrid MBR, UEFI shim, signed GRUB (Secure Boot), `xorriso -iso-level 3` |
 
 ## Boot menu
-1. **Install Project Nomad (graphical installer)**: Calamares; erase-disk/ext4/GPT are the defaults, and the default user is `nomad`.
-2. **Automatic install**: no questions. Erases the largest internal disk of 20 GB or more, creates user `nomad`/`nomad` (must change at first login), installs BIOS **and** UEFI boot loaders, then reboots. Kernel args: `nomad.disk=/dev/sdX`, `nomad.after=poweroff|reboot|none`, `nomad.user=`, `nomad.password=`.
+1. **Install Waypoint OS (graphical installer)** (default): Calamares; erase-disk/ext4/GPT are the defaults, and the default user is `nomad`.
+2. **Automatic install (erases disk)**: no questions. Erases the largest internal disk of 20 GB or more, creates user `nomad`/`nomad` (must change at first login), installs BIOS **and** UEFI boot loaders, then reboots. Kernel args: `nomad.disk=/dev/sdX`, `nomad.after=poweroff|reboot|none`, `nomad.user=`, `nomad.password=`.
 3. Safe-graphics installer, and a text live/rescue shell.
+
+GRUB uses the Waypoint theme (`branding/make-branding.py` -> `grub-bg.png`) when the gfxterm modules are present and falls back to the plain text menu otherwise.
+
+## Command Center (http://box:8080)
+- **Home**: Waypoint OS tiles above the app grid: *Survival Library* (titles downloaded/imported, collections, link to Add Your Books), *Hardware* (GPU, driver package and whether it is loaded, Ollama variant, default model, SDRs), *Radio AI Gateway* (status, ham/business profile, preset, enable/disable, DTMF cheat sheet, license notice) and *First-boot setup* (step progress). Data comes from `/var/lib/nomad` mounted read-only at `/host/nomad-state`.
+- **Settings > Radio Gateway** (`/settings/radio`): profile, preset, call signs, PIN, ID interval, Ollama URL/model, overrides; shows the YAML it writes.
+- **Add Your Books** (`/library`): uploads, and the Books admin login behind a "Show" button.
+- **Settings > About Waypoint OS** (`/settings/about`): what Waypoint adds, credit to Crosstalk Solutions.
+- Write and secret endpoints (`PUT /api/radio/config`, `POST /api/radio/enable|disable`, `GET /api/waypoint/books-credentials`) refuse cross-site browser requests. The Command Center has no login (same as upstream), so anyone who can open it on the LAN can use them.
+- Test without a VM: `sudo tests/devhost-dashboard.sh up` (fake host data, http://127.0.0.1:18081), `tests/dashboard-screenshots.sh <url> <outdir> <prefix>`.
 
 ## First boot (systemd, idempotent, also re-run every boot where noted)
 | Unit | When | Does |
@@ -42,9 +52,9 @@ For a byte-stable package set, set `UBUNTU_SNAPSHOT` (snapshot.ubuntu.com). CI: 
 | `nomad-stack` | every boot | first time: random APP_KEY/DB passwords (`/etc/nomad/secrets.env`), renders `/opt/project-nomad/compose.yml`, `docker load`s the preloaded images, `compose up`, waits for health. Never deletes MySQL data. |
 | `nomad-content` (+ timer every 10 min until done) | until complete | USB import, then per the manifest: Kiwix + Wikipedia (`NOMAD_WIKIPEDIA`, default top-mini, about 330 MB), Books app + **random admin password**, survival library (`nomad-library-firstboot`), Ollama + model sized to VRAM/RAM. Downloads go through the Command Center's resumable, retrying queue. |
 | `nomad-library-firstboot` | until done | from `content-packs/survival-library`: about 587 MB download or USB pack, imported into Books |
-| `nomad-status` | always | status page **http://box:8099**: steps, packs, download progress, GPU/SDR, Books login, log tail |
+| `nomad-status` | always | status page **http://box:8099**: steps, packs, download progress, GPU/SDR, log tail. It **never** shows the Books admin password; that is only in the Command Center (`/library`, "Show Books admin login", read from `/etc/nomad/dashboard/books.env`, 0600) |
 | `nomad-sdr` | boot + udev hotplug | SDR inventory; starts/stops OpenWebRX+ on :8073 when an SDR is present |
-| `radio-ai-gateway` | **disabled** | optional; copy `/etc/radio-ai-gateway/config.example.yaml` to `config.yaml`, then `pip install` into `/opt/radio-ai-gateway/.venv` and enable |
+| `radio-ai-gateway` | **off** until enabled | configured in the Command Center (**Settings > Radio Gateway**, `/settings/radio`), which writes `/etc/radio-ai-gateway/config.yaml` and a `{"enabled":bool}` request to `/var/lib/nomad/radio/control.json`. `nomad-radio-ctl.path` runs `nomad-radio apply` (root), which starts/stops this unit. The gateway runs as the `nomad_radio_gateway` container (`/usr/lib/nomad/nomad-radio`); the image is built from `/opt/radio-ai-gateway` on first enable (needs internet once) or loaded from `NOMAD-DATA/images/radio-ai-gateway*.tar`. Speech models go to `/opt/project-nomad/storage/radio/models`. |
 
 Settings are in `/etc/nomad/nomad.conf` (packs, Wikipedia edition, model, GPU override, offline mode, SDR autostart).
 

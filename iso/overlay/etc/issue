@@ -1,5 +1,5 @@
-Project Nomad (clone, Ubuntu 26.04) \n  \l
-  Command Center:  http://\4:8080
-  Setup status:    http://\4:8099   (first-boot downloads, Books password, GPU/SDR)
+Waypoint OS (Ubuntu 26.04) \n  \l
+  Command Center:  http://\4:8080   (survival library, hardware, radio gateway, Books login)
+  Setup status:    http://\4:8099   (first-boot downloads, GPU/SDR)
   Logs:            http://\4:9999
 

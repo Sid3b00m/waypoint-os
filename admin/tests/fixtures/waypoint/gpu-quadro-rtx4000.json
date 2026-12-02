@@ -1,0 +1,76 @@
+{
+  "gpus": [
+    {
+      "slot": "01:00.0",
+      "vendor": "nvidia",
+      "pci_id": "10de:1eb1",
+      "family": "Turing",
+      "generation": "CC 7.5",
+      "kernel_driver": "nvidia",
+      "driver_pkg": "nvidia-580-open",
+      "driver_source": "iso-pool",
+      "compute": "cuda",
+      "ollama_variant": "cuda",
+      "discrete": true,
+      "hsa_override": null,
+      "gfx": null,
+      "notes": [],
+      "kernel_params": [],
+      "name": "NVIDIA Corporation TU104GL [Quadro RTX 4000]"
+    },
+    {
+      "slot": "00:02.0",
+      "vendor": "bochs/qemu-std",
+      "pci_id": "1234:1111",
+      "family": "virtual/BMC display",
+      "generation": "-",
+      "kernel_driver": "-",
+      "driver_pkg": null,
+      "driver_source": "none",
+      "compute": "cpu",
+      "ollama_variant": "cpu",
+      "discrete": false,
+      "hsa_override": null,
+      "gfx": null,
+      "notes": [
+        "display-only adapter; no compute"
+      ],
+      "kernel_params": [],
+      "name": "Device"
+    }
+  ],
+  "primary": {
+    "slot": "01:00.0",
+    "vendor": "nvidia",
+    "pci_id": "10de:1eb1",
+    "family": "Turing",
+    "generation": "CC 7.5",
+    "kernel_driver": "nvidia",
+    "driver_pkg": "nvidia-580-open",
+    "driver_source": "iso-pool",
+    "compute": "cuda",
+    "ollama_variant": "cuda",
+    "discrete": true,
+    "hsa_override": null,
+    "gfx": null,
+    "notes": [],
+    "kernel_params": [],
+    "name": "NVIDIA Corporation TU104GL [Quadro RTX 4000]"
+  },
+  "nvidia_driver": "nvidia-580-open",
+  "admin_gpu_marker": "nvidia",
+  "amd_gfx": null,
+  "kernel_params": [],
+  "ollama": {
+    "variant": "cuda",
+    "image": "ollama/ollama:0.33.3",
+    "env": [],
+    "devices": [],
+    "gpus": "all"
+  },
+  "default_model": "llama3.2:3b",
+  "model_budget_gb": 8.0,
+  "warnings": [],
+  "vram_gb": 8.0,
+  "fingerprint": "eba747539b6c9be7"
+}

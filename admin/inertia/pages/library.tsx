@@ -22,6 +22,38 @@ type LibraryStatus = {
   max_file_bytes: number
 }
 
+/**
+ * Books admin login. On Waypoint OS the password is randomized at first boot and shown only here
+ * (fetched on demand from the Command Center; the :8099 status page no longer shows it).
+ */
+function BooksLogin() {
+  const [creds, setCreds] = useState<{ user: string; password: string | null } | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const reveal = async () => {
+    try {
+      const { data } = await axios.get('/api/waypoint/books-credentials')
+      setCreds(data)
+    } catch (e: any) {
+      setErr(e?.response?.data?.message || 'Could not read the Books login')
+    }
+  }
+  if (!creds) {
+    return (
+      <div className="text-sm mt-2" data-testid="books-login">
+        <button type="button" onClick={reveal} className="underline font-semibold text-desert-green">Show Books admin login</button>
+        {err && <span className="text-red-700 ml-2">{err}</span>}
+      </div>
+    )
+  }
+  return (
+    <p className="text-sm mt-2" data-testid="books-login">
+      Books login: <code>{creds.user}</code> /{' '}
+      {creds.password ? <code className="select-all">{creds.password}</code> : <span>default <code>admin123</code> (not randomized yet)</span>}
+      . Change it in the Books app after signing in.
+    </p>
+  )
+}
+
 function formatBytes(n: number) {
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`
@@ -157,9 +189,7 @@ export default function LibraryPage(props: { library: LibraryStatus }) {
             ) : (
               <p className="text-sm text-text-muted">Install the Books app from the <Link href="/supply-depot" className="underline">Supply Depot</Link> to read your books.</p>
             )}
-            <p className="text-sm text-text-muted mt-2">
-              Default Library login is <code>admin</code> / <code>admin123</code>. Change it after first sign-in.
-            </p>
+            <BooksLogin />
           </div>
           <div className="rounded border border-border-default p-4">
             <div className="flex justify-between items-center mb-2">

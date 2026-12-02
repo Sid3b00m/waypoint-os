@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Waypoint OS radio AI gateway host controller.
+
+The gateway runs as a Docker container (nomad_radio_gateway, image localhost/waypoint-radio-ai-gateway)
+like the other Nomad apps, started and stopped by radio-ai-gateway.service.
+
+The Command Center (a container) never gets host root. It can only:
+  * write /etc/radio-ai-gateway/config.yaml (+ waypoint-radio.json, the form state), and
+  * write /var/lib/nomad/radio/control.json = {"enabled": true|false, ...}
+nomad-radio-ctl.path notices control.json and runs `nomad-radio apply`, which reads ONLY the boolean
+and enables/disables the systemd unit. Status goes back in /var/lib/nomad/radio/state.json.
+
+  nomad-radio apply      act on control.json (path unit)
+  nomad-radio prepare    make sure the image + speech models exist (ExecStartPre; may download/build)
+  nomad-radio run        exec the container in the foreground (ExecStart)
+  nomad-radio stopped    record why the service stopped (ExecStopPost)
+  nomad-radio state      refresh and print state.json
+"""
+import glob, json, os, shlex, subprocess, sys, time
+
+STATE_DIR = os.environ.get("NOMAD_RADIO_STATE", "/var/lib/nomad/radio")
+CONF_DIR = os.environ.get("NOMAD_RADIO_ETC", "/etc/radio-ai-gateway")
+SRC = os.environ.get("NOMAD_RADIO_SRC", "/opt/radio-ai-gateway")
+STORAGE = os.environ.get("NOMAD_STORAGE", "/opt/project-nomad/storage")
+MODELS = os.path.join(STORAGE, "radio", "models")
+LOGS = os.path.join(STORAGE, "radio", "logs")
+IMAGE = os.environ.get("NOMAD_RADIO_IMAGE", "localhost/waypoint-radio-ai-gateway:0.1.0")
+NAME = "nomad_radio_gateway"
+UNIT = "radio-ai-gateway.service"
+CONF = os.path.join(CONF_DIR, "config.yaml")
+LOG = "/var/log/nomad/radio.log"
+VOICE = "en_US-lessac-medium"
+# Interface USB vendor IDs whose hidraw nodes are passed through for CM108-style PTT/COS:
+# C-Media (CM108/CM119 fobs, DMK URI, RA-35, AIOC in CM108 mode) and pid.codes (AIOC).
+HID_VENDORS = {"0D8C", "1209"}
+
+
+def log(msg):
+    line = f"[{time.strftime('%F %T')}] radio: {msg}"
+    print(line, file=sys.stderr)
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def sh(*cmd, check=False, capture=True, timeout=None):
+    return subprocess.run(list(cmd), capture_output=capture, text=True, check=check, timeout=timeout)
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_state(**kw):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    path = os.path.join(STATE_DIR, "state.json")
+    st = read_json(path, {}) or {}
+    st.update(kw)
+    st["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f, indent=1)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+    return st
+
+
+def unit_state():
+    active = sh("systemctl", "is-active", UNIT).stdout.strip() or "unknown"
+    enabled = sh("systemctl", "is-enabled", UNIT).stdout.strip() or "unknown"
+    return {"service_active": active, "service_enabled": enabled}
+
+
+def image_present():
+    return sh("docker", "image", "inspect", IMAGE).returncode == 0
+
+
+def models_present():
+    voice = os.path.join(MODELS, "piper", f"{VOICE}.onnx")
+    whisper = glob.glob(os.path.join(MODELS, "whisper", "models--*faster-whisper-*", "snapshots", "*", "model.bin"))
+    return os.path.exists(voice) and bool(whisper)
+
+
+def online():
+    """Any HTTP answer means the network works (the registry answers 401, the Ubuntu check may 500)."""
+    for url in ("https://registry-1.docker.io/v2/", "https://pypi.org/simple/", "http://connectivity-check.ubuntu.com/"):
+        r = sh("curl", "-sS", "-m", "8", "-o", "/dev/null", "-w", "%{http_code}", url)
+        if r.returncode == 0 and r.stdout.strip() not in ("", "000"):
+            return True
+    return False
+
+
+# ------------------------------------------------------------------------------------------ config
+def load_yaml(path):
+    import yaml
+    with open(path) as f:
+        return yaml.safe_load(f) or {}
+
+
+def merged_config():
+    """User config merged over its hardware preset (enough to know which devices to pass through)."""
+    cfg = load_yaml(CONF)
+    hw_ref = str(cfg.get("hardware") or "hardware/generic-vox.yaml")
+    hw_path = hw_ref if os.path.isabs(hw_ref) else os.path.join(SRC, hw_ref)
+    base = {}
+    real = os.path.realpath(hw_path)
+    if real.startswith(os.path.realpath(SRC) + os.sep) and os.path.exists(real):
+        base = load_yaml(real)
+    for k in ("audio", "ptt", "squelch"):
+        base.setdefault(k, {}).update(cfg.get(k) or {})
+    base["hardware"] = hw_ref
+    return base
+
+
+def is_dev(path):
+    return isinstance(path, str) and path.startswith("/dev/") and ".." not in path and os.path.exists(path)
+
+
+def hid_nodes():
+    out = []
+    for n in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            ue = open(os.path.join(n, "device", "uevent")).read()
+        except OSError:
+            continue
+        for line in ue.splitlines():
+            if line.startswith("HID_ID="):
+                parts = line.split("=", 1)[1].split(":")
+                if len(parts) == 3 and parts[1][-4:].upper() in HID_VENDORS:
+                    out.append("/dev/" + os.path.basename(n))
+    return out
+
+
+def devices_for(cfg):
+    devs = []
+    if os.path.exists("/dev/snd"):
+        devs.append("/dev/snd")
+    ptt, sq = cfg.get("ptt") or {}, cfg.get("squelch") or {}
+    for p in (ptt.get("serial_port"), sq.get("serial_port")):
+        if is_dev(p) and p not in devs:
+            devs.append(p)
+    if ptt.get("method") in ("cm108", "aioc") or sq.get("source") == "cm108":
+        for p in (ptt.get("cm108_device"), sq.get("cm108_device")):
+            if is_dev(p) and p not in devs:
+                devs.append(p)
+        devs += [d for d in hid_nodes() if d not in devs]
+    if ptt.get("method") == "rpi_gpio" or sq.get("source") == "gpio":
+        devs += [d for d in sorted(glob.glob("/dev/gpiochip*")) if d not in devs]
+    return devs
+
+
+def docker_run_args(cfg):
+    args = ["docker", "run", "--rm", "--name", NAME, "--network", "host", "--init",
+            "--log-opt", "max-size=10m", "--log-opt", "max-file=3",
+            "-e", "HF_HUB_OFFLINE=1", "-e", "PYTHONUNBUFFERED=1",
+            "-v", f"{CONF_DIR}:/app/config:ro", "-v", f"{MODELS}:/app/models", "-v", f"{LOGS}:/app/logs"]
+    for d in devices_for(cfg):
+        args += ["--device", f"{d}:{d}"]
+    args += [IMAGE, "run", "-c", "/app/config/config.yaml"]
+    return args
+
+
+# ------------------------------------------------------------------------------------------ steps
+def prepare():
+    if not os.path.exists(CONF):
+        write_state(phase="error", error="no /etc/radio-ai-gateway/config.yaml yet - save the Radio settings page first")
+        return 1
+    os.makedirs(MODELS, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
+    if not image_present():
+        tars = sorted(glob.glob("/media/nomad-data/images/radio-ai-gateway*.tar") +
+                      glob.glob("/usr/share/nomad/images/radio-ai-gateway*.tar"))
+        if tars:
+            write_state(phase="loading-image", error=None)
+            log(f"docker load {tars[0]}")
+            if sh("docker", "load", "-q", "-i", tars[0]).returncode != 0:
+                write_state(phase="error", error=f"docker load {tars[0]} failed"); return 1
+        elif online():
+            write_state(phase="building-image", error=None,
+                        detail="first start: building the gateway container (downloads ~800 MB, 5-15 min)")
+            log(f"building {IMAGE} from {SRC}")
+            with open(LOG, "a") as f:
+                r = subprocess.run(["docker", "build", "-t", IMAGE, SRC], stdout=f, stderr=subprocess.STDOUT)
+            if r.returncode != 0:
+                write_state(phase="error", error=f"image build failed (see {LOG})"); return 1
+        else:
+            write_state(phase="error", error="the gateway container is not installed yet: connect to the internet once, "
+                        "or put radio-ai-gateway.tar in images/ on a NOMAD-DATA USB drive")
+            return 1
+    if not models_present():
+        usb = "/media/nomad-data/radio-models"
+        if os.path.isdir(usb):
+            write_state(phase="copying-models", error=None)
+            sh("cp", "-a", usb + "/.", MODELS)
+        if not models_present():
+            if not online():
+                write_state(phase="error", error="speech models missing: connect to the internet once, or copy them "
+                            "to radio-models/ on a NOMAD-DATA USB drive")
+                return 1
+            write_state(phase="downloading-models", error=None,
+                        detail="downloading the Piper voice and Whisper base.en speech models (~200 MB)")
+            log("downloading speech models")
+            with open(LOG, "a") as f:
+                r = subprocess.run(["docker", "run", "--rm", "--entrypoint", "bash", "-v", f"{MODELS}:/app/models",
+                                    IMAGE, "tools/download_models.sh", VOICE, "base.en"], stdout=f, stderr=subprocess.STDOUT)
+            if r.returncode != 0 or not models_present():
+                write_state(phase="error", error=f"model download failed (see {LOG})"); return 1
+    sh("docker", "rm", "-f", NAME)
+    write_state(phase="starting", error=None, detail=None, image=IMAGE, models=True, **unit_state())
+    return 0
+
+
+def run():
+    try:
+        cfg = merged_config()
+    except Exception as e:  # bad YAML: refuse to key anything
+        write_state(phase="error", error=f"config.yaml unreadable: {e}")
+        return 1
+    args = docker_run_args(cfg)
+    write_state(phase="running", error=None, devices=[a.split(":")[0] for a in args if a.startswith("/dev/")],
+                hardware=cfg.get("hardware"))
+    log("exec " + " ".join(shlex.quote(a) for a in args))
+    os.execvp(args[0], args)
+
+
+def stopped():
+    result = os.environ.get("SERVICE_RESULT", "")
+    code = os.environ.get("EXIT_STATUS", "")
+    tail = sh("journalctl", "-u", UNIT, "-n", "15", "--no-pager", "-o", "cat").stdout.strip().splitlines()[-15:]
+    ctl = read_json(os.path.join(STATE_DIR, "control.json"), {}) or {}
+    prev = read_json(os.path.join(STATE_DIR, "state.json"), {}) or {}
+    if result in ("", "success") or not ctl.get("enabled"):
+        write_state(phase="stopped", error=None, last_exit=f"{result} {code}".strip(), log_tail=tail, **unit_state())
+    else:
+        text = "\n".join(tail)
+        if "No input device" in text or "No output device" in text:
+            err = "No matching radio sound card found. Plug in the radio's USB audio cable (AIOC, Digirig, CM108), " \
+                  "or set the sound card name in Radio settings. Retrying every minute."
+        elif prev.get("phase") == "error" and prev.get("error"):
+            err = prev.get("error")
+        else:
+            err = f"gateway exited ({result} {code}); systemd retries in a minute. Last log lines are below."
+        write_state(phase="error", error=err, last_exit=f"{result} {code}".strip(), log_tail=tail, **unit_state())
+    return 0
+
+
+def apply():
+    ctl = read_json(os.path.join(STATE_DIR, "control.json"), {}) or {}
+    want = ctl.get("enabled") is True     # only the boolean is trusted
+    if want:
+        if not os.path.exists(CONF):
+            write_state(phase="error", error="enable requested but config.yaml is missing", requested="enabled")
+            return 1
+        log("enable requested from the Command Center")
+        sh("systemctl", "enable", UNIT)
+        sh("systemctl", "reset-failed", UNIT)
+        sh("systemctl", "restart", "--no-block", UNIT)
+        write_state(phase="starting", error=None, requested="enabled", **unit_state())
+    else:
+        log("disable requested from the Command Center")
+        sh("systemctl", "disable", "--now", UNIT, timeout=120)
+        sh("docker", "rm", "-f", NAME)
+        write_state(phase="stopped", error=None, requested="disabled", **unit_state())
+    return 0
+
+
+def state():
+    st = write_state(image_present=image_present(), models_present=models_present(), **unit_state())
+    print(json.dumps(st, indent=1))
+    return 0
+
+
+def heal():
+    # an older nomad-radio-ctl.path (MakeDirectory=yes) created control.json as an empty directory
+    p = os.path.join(STATE_DIR, "control.json")
+    if os.path.isdir(p) and not os.path.islink(p):
+        try:
+            os.rmdir(p)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    heal()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "state"
+    fn = {"apply": apply, "prepare": prepare, "run": run, "stopped": stopped, "state": state}.get(cmd)
+    if not fn:
+        print(__doc__); sys.exit(2)
+    sys.exit(fn() or 0)

@@ -1,5 +1,6 @@
 import { SystemService } from '#services/system_service'
 import { DrugReferenceService } from '#services/drug_reference_service'
+import { WaypointService } from '#services/waypoint_service'
 import logger from '@adonisjs/core/services/logger'
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -27,6 +28,12 @@ export default class HomeController {
             // so the tile appears the moment the user opts in and persists through
             // the long install, rather than popping in only at the very end.
             drugReferenceInstalled: await this.computeDrugReferenceInstalled(),
+            // Waypoint OS tiles (survival library, hardware, radio gateway, first-boot). Never
+            // fails the dashboard: a read error just renders the tiles empty.
+            waypoint: await new WaypointService().overview().catch((err) => {
+                logger.error(`[HomeController] waypoint overview failed: ${err?.message ?? err}`)
+                return null
+            }),
         })
     }
 

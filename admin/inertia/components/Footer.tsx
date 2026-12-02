@@ -13,8 +13,12 @@ export default function Footer() {
     <footer>
       <div className="flex items-center justify-center gap-3 border-t border-border-subtle py-4">
         <p className="text-sm/6 text-text-secondary">
-          Project NOMAD&trade; Command Center v{appVersion}
+          Waypoint OS Command Center v{appVersion}
         </p>
+        <span className="text-gray-300">|</span>
+        <a href="/settings/about" className="text-sm/6 text-text-secondary hover:text-desert-green hover:underline">
+          Based on Project N.O.M.A.D.&trade; by Crosstalk Solutions
+        </a>
         <span className="text-gray-300">|</span>
         <button
           onClick={() => setDebugModalOpen(true)}

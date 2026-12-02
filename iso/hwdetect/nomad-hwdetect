@@ -38,6 +38,20 @@ def nvidia_vram_gb():
     except Exception:
         return None
 
+def pci_names(devs, from_fixture):
+    """slot -> human device name (e.g. 'NVIDIA Corporation TU104GL [Quadro RTX 4000]') for the dashboard."""
+    names = {d.slot: d.name for d in devs if getattr(d, "name", "")}
+    if not from_fixture:
+        try:
+            import subprocess
+            out = subprocess.run(["lspci", "-D", "-nn"], capture_output=True, text=True, timeout=10).stdout
+            for d in hw.parse_lspci_nn(out):
+                names.setdefault(d.slot, d.name)
+                names.setdefault(d.slot.split(":", 1)[-1], d.name)
+        except Exception:
+            pass
+    return names
+
 def branches():
     b = {"legacy": "580", "open": "580", "newest": "615"}
     f = "/usr/share/nomad/build.env"
@@ -60,6 +74,9 @@ def main():
         vram = a.vram_gb or nvidia_vram_gb() or amd_vram_gb(a.sysroot)
         res = hw.detect(devs, hw.kfd_gfx_targets(a.sysroot), a.ram_gb or meminfo_gb(a.sysroot), vram, branches())
         res["vram_gb"] = round(vram, 1) if vram else None
+        names = pci_names(devs, bool(a.lspci))
+        for g in res["gpus"] + ([res["primary"]] if res.get("primary") else []):
+            g["name"] = names.get(g["slot"]) or names.get(g["slot"].split(":", 1)[-1]) or ""
         res["fingerprint"] = hashlib.sha256(json.dumps([g["pci_id"] + g["slot"] for g in res["gpus"]]).encode()).hexdigest()[:16]
     else:
         res = hw.detect_sdr(hw.scan_usb(a.sysroot))

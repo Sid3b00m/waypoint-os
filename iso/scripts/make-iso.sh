@@ -6,7 +6,7 @@ ROOTFS=$1; STAGE=$2; ART=$3
 HERE=$(cd "$(dirname "$0")/.." && pwd); source "$HERE/config/build.env"
 NAME="$NOMAD_ISO_NAME-$NOMAD_ISO_VERSION-ubuntu26.04-amd64"
 mkdir -p "$ART" "$STAGE/boot/grub/i386-pc" "$STAGE/EFI/boot" "$STAGE/.disk"
-echo "Project Nomad clone $NOMAD_ISO_VERSION (Ubuntu 26.04 LTS base, amd64) - unofficial, not an Ubuntu release" > "$STAGE/.disk/info"
+echo "Waypoint OS $NOMAD_ISO_VERSION (Ubuntu 26.04 LTS base, amd64) - unofficial, not an Ubuntu release" > "$STAGE/.disk/info"
 touch "$STAGE/.disk/base_installable"; echo full_cd/single > "$STAGE/.disk/cd_type"
 G=$ROOTFS/usr/lib/grub
 # ---- grub.cfg (shared by BIOS and UEFI)
@@ -21,15 +21,23 @@ insmod all_video
 insmod gfxterm
 set menu_color_normal=light-gray/black
 set menu_color_highlight=black/light-green
-menuentry "Install Project Nomad (graphical installer)" {
+# Waypoint OS artwork (gfx console only; the serial console keeps the plain text menu)
+if loadfont /boot/grub/fonts/unicode.pf2; then
+  set gfxmode=1024x768,auto
+  insmod png
+  insmod gfxterm
+  terminal_output gfxterm serial
+  set theme=/boot/grub/themes/waypoint/theme.txt
+fi
+menuentry "Install Waypoint OS (graphical installer)" {
   linux /casper/vmlinuz boot=casper nomad.installer=gui quiet $SER ---
   initrd /casper/initrd
 }
-menuentry "Automatic install - ERASES the largest internal disk, then reboots" {
+menuentry "Automatic install (erases disk) - wipes the largest internal disk, no questions, then reboots" {
   linux /casper/vmlinuz boot=casper nomad.autoinstall noprompt $SER ---
   initrd /casper/initrd
 }
-menuentry "Install Project Nomad (graphical, safe graphics)" {
+menuentry "Install Waypoint OS (graphical, safe graphics)" {
   linux /casper/vmlinuz boot=casper nomad.installer=gui nomodeset $SER ---
   initrd /casper/initrd
 }
@@ -41,6 +49,43 @@ if [ "\$grub_platform" = "efi" ]; then
 menuentry "UEFI firmware settings" { fwsetup }
 fi
 CFG
+# ---- GRUB theme (background + menu placement), font for gfxterm
+mkdir -p "$STAGE/boot/grub/fonts" "$STAGE/boot/grub/themes/waypoint"
+cp "$ROOTFS/usr/share/grub/unicode.pf2" "$STAGE/boot/grub/fonts/unicode.pf2"
+if [[ -s $ROOTFS/usr/share/nomad/branding/grub-bg.png ]]; then
+  cp "$ROOTFS/usr/share/nomad/branding/grub-bg.png" "$STAGE/boot/grub/themes/waypoint/background.png"
+  # highlight bar behind the selected entry (only the centre slice; GRUB stretches it)
+  python3 -c "from PIL import Image; Image.new('RGB',(8,8),(150,74,28)).save('$STAGE/boot/grub/themes/waypoint/select_c.png')" 2>/dev/null || true
+  cat > "$STAGE/boot/grub/themes/waypoint/theme.txt" <<'THEME'
+title-text: ""
+desktop-image: "background.png"
+desktop-color: "#1a1b0e"
+terminal-font: "Unifont Regular 16"
++ boot_menu {
+  left = 8%
+  top = 38%
+  width = 84%
+  height = 44%
+  item_font = "Unifont Regular 16"
+  item_color = "#c9c1a8"
+  selected_item_color = "#ffffff"
+  selected_item_pixmap_style = "select_*.png"
+  item_height = 30
+  item_padding = 6
+  item_spacing = 6
+}
++ label {
+  left = 8%
+  top = 84%
+  width = 84%
+  align = "left"
+  id = "__timeout__"
+  text = "Starts the graphical installer in %d seconds"
+  color = "#c9b99f"
+  font = "Unifont Regular 16"
+}
+THEME
+fi
 # ---- BIOS: El Torito core image + hybrid MBR
 cp "$G"/i386-pc/*.mod "$G"/i386-pc/*.lst "$STAGE/boot/grub/i386-pc/"
 "$ROOTFS/usr/bin/grub-mkimage" -d "$G/i386-pc" -O i386-pc-eltorito -p /boot/grub -o "$STAGE/boot/grub/i386-pc/eltorito.img" \
