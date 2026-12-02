@@ -1,0 +1,20 @@
+[Unit]
+Description=NOMAD first boot: Books app + free survival library
+After=network-online.target docker.service nomad-firstboot.service
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=!/var/lib/nomad/survival-library.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/nomad/nomad-library-firstboot.sh
+# exit 75 = offline / not ready yet: try again later
+SuccessExitStatus=0
+Restart=on-failure
+RestartSec=15min
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

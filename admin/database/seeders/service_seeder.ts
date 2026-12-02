@@ -275,6 +275,9 @@ export default class ServiceSeeder extends BaseSeeder {
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/filebrowser/files:/srv`,
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/filebrowser/db:/db`,
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books:/srv/books`,
+            // Drop folder watched by the Books app (Calibre-Web-Automated): anything uploaded
+            // here through File Browser is imported into the library and then removed.
+            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books-inbox:/srv/books-inbox`,
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/maps:/srv/maps`,
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/media:/srv/media`,
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/kb_uploads:/srv/kb_uploads`,
@@ -305,13 +308,17 @@ export default class ServiceSeeder extends BaseSeeder {
     },
     {
       service_name: SERVICE_NAMES.CALIBREWEB,
-      friendly_name: 'Calibre Web',
-      powered_by: 'Calibre-Web',
+      friendly_name: 'Books',
+      powered_by: 'Calibre-Web-Automated',
       display_order: 22,
-      description: 'Web-based e-book reader and library manager for your Calibre collection',
+      description:
+        'E-book library and reader. Upload your own PDF, EPUB, MOBI, AZW3, CBZ and more, or drop them in the books-inbox folder to import automatically',
       icon: 'IconBook',
-      container_image: 'linuxserver/calibre-web:0.6.26-ls386',
-      source_repo: 'https://github.com/janeczku/calibre-web',
+      // Calibre-Web-Automated is a drop-in superset of Calibre-Web (same UI, same app.db and
+      // Calibre metadata.db) that adds a watched ingest folder, auto-conversion of ~27 formats
+      // and a bundled calibre. Service name/port are unchanged so existing tiles keep working.
+      container_image: 'crocodilestick/calibre-web-automated:v4.0.8',
+      source_repo: 'https://github.com/crocodilestick/Calibre-Web-Automated',
       container_command: null,
       container_config: JSON.stringify({
         HostConfig: {
@@ -319,11 +326,19 @@ export default class ServiceSeeder extends BaseSeeder {
           PortBindings: { '8083/tcp': [{ HostPort: '8420' }] },
           Binds: [
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/calibreweb/config:/config`,
+            // The same library is mounted at both paths: /calibre-library is where CWA looks,
+            // /books keeps installs that were configured under plain Calibre-Web working.
+            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books:/calibre-library`,
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books:/books`,
+            // Watched drop folder. Files are imported, converted if configured, then DELETED.
+            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books-inbox:/cwa-book-ingest`,
+            // Downloaded content packs (free survival library), read-only, so
+            // nomad-library-import can `calibredb add` them with full metadata.
+            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/library:/nomad-library:ro`,
           ],
         },
         ExposedPorts: { '8083/tcp': {} },
-        Env: ['PUID=1000', 'PGID=1000'],
+        Env: ['PUID=1000', 'PGID=1000', 'TZ=Etc/UTC', 'NETWORK_SHARE_MODE=false'],
       }),
       ui_location: '8420',
       installed: false,

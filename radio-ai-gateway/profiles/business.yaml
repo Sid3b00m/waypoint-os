@@ -1,0 +1,41 @@
+# FCC Part 90 Industrial/Business Pool profile (e.g. licensed commercial UHF 450-470 MHz).
+# Rules cited are 47 CFR as published on eCFR (checked 2026-11-30). See README "Legal notes".
+regulatory:
+  service: business
+  id:
+    mode: voice                 # 90.425(a): voice in English or International Morse
+    interval_s: 900             # 90.425(a): each transmission/exchange, or once each 15 minutes during
+                                # continuous operation (30 min is Public Safety Pool only)
+    margin_s: 60
+    every_transmission: false   # we ID at the end of each exchange (session end) and on the 15-min timer
+    on_session_end: true
+    session_idle_s: 60
+    phonetic: false             # FCC Part 90 call signs are usually spoken plainly, e.g. "WQAB123"
+    cw_wpm: 20                  # 90.425(b)(2): automatic CW ID 20-25 WPM
+    cw_freq_hz: 1200            # 90.425(b)(3): 1200 +/- 800 Hz
+    cw_level: 0.4               # 90.425(b)(1): set radio deviation to 40% +/- 10% of max with the CW ID alone
+    voice_template: "{company} radio, {callsign_plain}."
+  content:
+    block_business: false       # business traffic is what this license is for
+    business_phrases: []
+    profanity_filter: true      # keep it professional (also 47 U.S.C. 1464 / general conduct)
+    allowed_topics: []          # e.g. ["safety procedures", "equipment", "first aid", "site directions"]
+    refuse_message: "Sorry, I can only help with work topics on this channel."
+  control:
+    require_control_operator: false
+    auto_disable_after_min: 0
+    announce_ai: true
+  frequency:
+    mhz: null                   # set to the channel you are on, e.g. 462.1250
+    licensed_mhz: []            # list EXACTLY the frequencies on your FCC license, e.g. [451.1250, 456.1250]
+    emission: "11K2F3E"         # analog narrowband FM (12.5 kHz channel); DMR is 7K60FXE / 7K60FXD
+    allowed_bands_mhz: []
+    enforce: true               # refuse to start if mhz is set and not on the license
+  system_prompt: >-
+    You are the radio assistant for {company_name}, on a licensed business radio channel. Be brief and
+    professional. Do not give out personal information. Do not read out the call sign; the station adds
+    its own identification.
+
+station:
+  company_name: "Example Company"
+  greeting: "{company_name} radio assistant on."

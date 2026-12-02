@@ -76,7 +76,8 @@ Unlike most of the apps here, File Browser keeps its login on purpose. It can re
 
 **What you can see:** File Browser shows you your NOMAD's content folders in one place:
 
-- **books** - e-books, including anything you want Calibre-Web to read
+- **books** - your e-book library (managed by the Books app; don't rename files in here by hand)
+- **books-inbox** - drop e-books here and the Books app imports them automatically, then removes them from the inbox
 - **maps** - downloaded map data
 - **media** - video, music, and photos, including anything you want Jellyfin to serve
 - **zim** - downloaded offline content like Wikipedia and other reference libraries
@@ -88,25 +89,43 @@ You can upload, download, rename, move, and delete inside these, and anything yo
 
 **Works offline:** Fully offline. File Browser runs entirely on your NOMAD and doesn't reach out to the internet for anything, so it works exactly the same connected or not.
 
-## Calibre-Web {% #calibre-web %}
+## Books (Calibre-Web-Automated) {% #calibre-web %}
 
-A web-based reader and library manager for your e-book collection. Read books right in your browser, organize them by author, series, and tags, and send them to a Kindle or other e-reader. It pairs with the books folder on your NOMAD, so your whole library lives on the device and goes wherever it goes.
+A web-based reader and library manager for your e-books. Read in your browser, organize by author, series and tags, and send books to a Kindle, Kobo or other e-reader. It's the same Calibre-Web interface with automatic importing added, and the whole library lives in the `books` folder on your NOMAD.
 
-**Official site:** [github.com/janeczku/calibre-web](https://github.com/janeczku/calibre-web)
+**Official site:** [github.com/crocodilestick/Calibre-Web-Automated](https://github.com/crocodilestick/Calibre-Web-Automated)
 
-**First time you open it:** Calibre-Web needs a library to point at, and NOMAD sets up an empty one for you during install, so you won't get stuck on a setup error. Here's the one-time flow:
+**First time you open it:** NOMAD seeds an empty library during install and the app finds it on its own, so it opens straight to your library. The default login is `admin` / `admin123`. **Change that password** once you're in (click `admin` in the top right, then Edit).
 
-1. Open Calibre-Web. It lands on a **Database Configuration** screen.
-2. In the **Location of Calibre Database** box, type `/books` and click **Save**. You'll see "Database Settings updated" and your (empty) library opens.
-3. That's it for setup. Your library is ready to fill.
+**Adding your own books.** Three ways, all ending up in the same library:
 
-If it asks you to sign in at any point, the default login is `admin` / `admin123`. **Change that password** once you're in (click `admin` in the top right, then Edit). It's the same default on every NOMAD.
+1. **Add Your Books page.** On the NOMAD home screen, open **Add Your Books** (or go to `/library`) and drag files in. They're saved to the `books-inbox` drop folder and land in Books a few seconds later. The page also shows the free library packs and whether they've been imported.
+2. **Upload button.** In the Books app, click **Upload** in the top bar and pick one or more files. (If you don't see it, go to **Admin → Edit Basic Configuration → Feature Configuration** and tick **Enable Uploads**. NOMAD's first-boot setup turns this on for you.)
+3. **Drop folder.** Copy files into the `books-inbox` folder: in **File Browser** (open the `books-inbox` folder and drag files in), over the network share if you've set one up, or on the box at `/opt/project-nomad/storage/books-inbox`. They're picked up within seconds, converted if you've asked for that, added to the library, and then **removed from the inbox**. Copy files in, don't download straight into the inbox.
+4. **Free survival library.** NOMAD can download the free survival and homesteading library (military field manuals, FEMA/USDA guides, USDA Farmers' Bulletins, classic woodcraft, farming, livestock and first-aid books) and add it with titles, authors and tags filled in. See *Free Survival Library* below.
 
-**Adding books:** Uploading through the web page is turned off by default. To turn it on, go to **Admin** (top right) and edit the basic configuration to allow uploads, then you'll get an Upload button. You can also drop e-book files straight into the books folder using File Browser, then use Calibre-Web's "scan" to pick them up.
+**Formats:** EPUB, PDF, MOBI, AZW/AZW3, KEPUB, FB2, CBZ/CBR/CB7 comics, DOCX, RTF, TXT, HTML, ODT, LIT and more. Under **Admin → CWA Settings** you choose which formats get converted (EPUB by default) and which are left alone.
 
-**Your data:** Your library lives in the `books` folder on your NOMAD (the same `books` you see in File Browser). Every book you add is stored there, so backing up that one folder backs up your whole collection.
+**Your data:** Everything lives in the `books` folder. Back up that one folder and you've backed up the whole collection.
 
-**Works offline:** Reading and managing your library works fully offline. The one feature that reaches out to the internet is "fetch metadata," which pulls book covers and descriptions from online sources. That part won't do anything when you're offline, but it doesn't affect reading or organizing the books you already have.
+**Works offline:** Reading, uploading and importing all work offline. Only "fetch metadata" (covers and descriptions from online sources) needs the internet.
+
+### Free Survival Library {% #survival-library %}
+
+A curated library of about 250 free books: US government works, US public domain (published before 1931), five CC BY-SA Wikibooks, and Hesperian's *Where There Is No Doctor* and *Where There Is No Dentist*. It covers survival, first aid, water, food preservation, radio, trapping, and homesteading: farming, gardening, orchards, livestock, bees, dairy, butchering, building, crafts, herbal medicine, water and power, and the woodlot. It isn't on the install image. It comes in two sizes:
+
+- **Essentials** (about 130 books, about 580 MB). First boot downloads this automatically when the NOMAD has internet.
+- **Full** (about 250 books, about 2.5 GB). This adds the long reference books on farming, orchards, livestock and the trades.
+
+Commands:
+
+- Essentials (online): `sudo nomad-library-fetch --import`
+- Full (online): `sudo nomad-library-fetch --tier full --import`. To make first boot fetch Full, put `NOMAD_LIBRARY_TIER=full` in `/etc/nomad/library.env`.
+- Offline (USB): `sudo nomad-library-fetch --from-pack /media/<usb>/nomad-survival-library-<version>.tar --import`. This installs everything in the pack. A `-essentials.tar` pack is also available for small sticks.
+
+The two Hesperian guides are free for personal, non-commercial use. They aren't included in the USB pack. The NOMAD downloads them from their original source when it's online. To skip them, add `--no-personal-use`.
+
+Every file is checked against the SHA-256 in `collections/survival-library.json` before it's imported. Each book is tagged **NOMAD Library** plus a topic (Survival, First Aid & Medical, Food Preservation...), and its description includes the license and source link.
 
 ## IT Tools {% #it-tools %}
 

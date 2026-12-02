@@ -1,0 +1,83 @@
+# Project Nomad clone: installable ISO
+
+One script builds a bootable **Ubuntu 26.04 LTS** live/installer ISO. It installs the Nomad
+platform to disk and then sets the box up on its own at first boot. It is lean: just the OS, the
+Nomad management stack, GPU/SDR drivers and firmware, and the installer. Content (Wikipedia, the
+survival library, AI models, maps) is **not** on the ISO. The box downloads it at first boot, or
+imports it from a USB drive labelled `NOMAD-DATA`.
+
+Unofficial. It is not an Ubuntu release and not an official Project N.O.M.A.D. release.
+
+## Build
+```sh
+./scripts/host-deps.sh          # Debian 13 / Ubuntu 24.04+ host: mmdebstrap, xorriso, skopeo, qemu, docker...
+sudo ./build.sh                 # = rootfs configure pool images squashfs iso
+sudo ./build.sh <stage>         # re-run one stage
+sudo PRELOAD_OPTIONAL=1 ./build.sh images squashfs iso   # also bake Books/Ollama/OpenWebRX images in (+~3 GB)
+sudo REBUILD_ADMIN=1 ./build.sh images                  # rebuild the Command Center image from ../admin
+```
+Output: `artifacts/project-nomad-clone-<ver>-ubuntu26.04-amd64.iso` + `.sha256` + `.manifest`.
+All pins are in `config/` (`build.env`, `packages.txt`, `images.list`/`images.lock`, `content-manifest.yaml`).
+For a byte-stable package set, set `UBUNTU_SNAPSHOT` (snapshot.ubuntu.com). CI: `../.github/workflows/iso-build.yml`.
+
+| Stage | What it does |
+|---|---|
+| rootfs | `mmdebstrap` Ubuntu 26.04 (main/restricted/universe/multiverse + Docker CE repo), pinned kernel/Docker, selected firmware, SDR stack, Calamares |
+| configure | copies `overlay/`, hwdetect, compose template, survival-library scripts, the radio gateway (disabled); runs `scripts/chroot-configure.sh` |
+| pool | `scripts/make-pool.sh`: offline apt repo at `/usr/share/nomad/pool` (NVIDIA 580 closed + 580 open modules for the pinned kernel, NVIDIA Container Toolkit, grub-pc) |
+| images | builds the Command Center from **our** `admin/` tree (`scripts/build-admin-image.sh`), fetches the rest with `skopeo` by digest into docker-archive tarballs |
+| squashfs | scrubs machine-id, SSH keys, secrets and logs, then xz squashfs |
+| iso | `scripts/make-iso.sh`: GRUB BIOS El Torito + hybrid MBR, UEFI shim, signed GRUB (Secure Boot), `xorriso -iso-level 3` |
+
+## Boot menu
+1. **Install Project Nomad (graphical installer)**: Calamares; erase-disk/ext4/GPT are the defaults, and the default user is `nomad`.
+2. **Automatic install**: no questions. Erases the largest internal disk of 20 GB or more, creates user `nomad`/`nomad` (must change at first login), installs BIOS **and** UEFI boot loaders, then reboots. Kernel args: `nomad.disk=/dev/sdX`, `nomad.after=poweroff|reboot|none`, `nomad.user=`, `nomad.password=`.
+3. Safe-graphics installer, and a text live/rescue shell.
+
+## First boot (systemd, idempotent, also re-run every boot where noted)
+| Unit | When | Does |
+|---|---|---|
+| `nomad-identity` | once | machine-id, SSH host keys, hostname `nomad-xxxx` (mDNS `nomad-xxxx.local`) |
+| `nomad-hwdetect` | every boot | GPU detect, then driver from the offline pool (internet fallback in `nomad-gpu-online`), Container Toolkit, kernel params, admin GPU markers, one guarded reboot if a driver swap needs it. SDR detect. |
+| `nomad-stack` | every boot | first time: random APP_KEY/DB passwords (`/etc/nomad/secrets.env`), renders `/opt/project-nomad/compose.yml`, `docker load`s the preloaded images, `compose up`, waits for health. Never deletes MySQL data. |
+| `nomad-content` (+ timer every 10 min until done) | until complete | USB import, then per the manifest: Kiwix + Wikipedia (`NOMAD_WIKIPEDIA`, default top-mini, about 330 MB), Books app + **random admin password**, survival library (`nomad-library-firstboot`), Ollama + model sized to VRAM/RAM. Downloads go through the Command Center's resumable, retrying queue. |
+| `nomad-library-firstboot` | until done | from `content-packs/survival-library`: about 587 MB download or USB pack, imported into Books |
+| `nomad-status` | always | status page **http://box:8099**: steps, packs, download progress, GPU/SDR, Books login, log tail |
+| `nomad-sdr` | boot + udev hotplug | SDR inventory; starts/stops OpenWebRX+ on :8073 when an SDR is present |
+| `radio-ai-gateway` | **disabled** | optional; copy `/etc/radio-ai-gateway/config.example.yaml` to `config.yaml`, then `pip install` into `/opt/radio-ai-gateway/.venv` and enable |
+
+Settings are in `/etc/nomad/nomad.conf` (packs, Wikipedia edition, model, GPU override, offline mode, SDR autostart).
+
+### Offline: the `NOMAD-DATA` USB drive
+Label any filesystem `NOMAD-DATA` and lay it out like this. It is imported at boot or on plug-in:
+`zim/*.zim` · `books/` (your PDFs/EPUBs go to the Books inbox) · `library/` · `nomad-survival-library-*.tar` ·
+`ollama/` (an Ollama `models` dir) · `maps/*.pmtiles` · `images/*.tar` (e.g. `docker save` of ollama, calibre-web-automated, openwebrx).
+
+## GPU coverage (2011 to 2026)
+Driver branches come from Ubuntu's own `Modaliases` data (`hwdetect/data/nvidia-ids.tsv`, 533 device IDs, regenerated with `scripts/gen-nvidia-table.py`).
+| Generation | Examples | Path |
+|---|---|---|
+| NVIDIA Fermi (2010-12) | GTX 560 Ti 448/570/580, GT 610/620 | display via nouveau, **CPU** (last driver 390, not on 26.04; CC 2.x) |
+| NVIDIA Kepler (2012-14) | GTX 600/700, K20/K40/K80 | **CPU fallback + warning**: 470 is not packaged for 26.04 (only up to 24.04), and Ollama needs CC 5.0 or newer |
+| NVIDIA Maxwell/Pascal/Volta | GTX 750-1080, M40, P100, P40, V100, Titan V | `nvidia-580` **closed** modules (590+ dropped them), from the ISO pool, CUDA |
+| NVIDIA Turing to Blackwell | RTX 20-50, T4, A100, A10/A40, H100, L4/L40, B200 | `nvidia-580-open`, from the ISO pool, CUDA |
+| NVIDIA newer than 580 | 4 IDs only in 615 | `nvidia-615-open` **online** |
+| AMD TeraScale 2/3 (2010-13) | HD 6450-6970, HD 7450-7670 rebrands, Llano/Trinity/Richland APUs | radeon, display only, **CPU** |
+| AMD GCN1/2 (SI/CIK) | HD 7970, R9 290 | amdgpu via `si_support`/`cik_support` params (one reboot), Vulkan |
+| AMD GCN3/4/5, RDNA1, Vega iGPU | R9 Fury, RX 480/580, Vega 64, Radeon VII, MI50, RX 5700 | amdgpu, **Vulkan** (not on the ollama:rocm allowlist) |
+| AMD RDNA2/3/3.5/4, CDNA | RX 6000/7000/9000, 680M/780M, Strix (Halo), MI100/200/300/350 | amdgpu, **ROCm** (`ollama:rocm`, HSA override for gfx1031-1036 and gfx1103) |
+| Intel Gen6-8 | HD 2000/3000 (Sandy Bridge), HD 4000/4600/5500, Bay Trail, Braswell | CPU |
+| Intel Gen9 to Xe2/Xe3 | UHD 630, Iris Xe, Arc A/B, Flex 140/170, Meteor/Lunar/Panther Lake | i915/xe, **Vulkan** |
+| Intel Data Center GPU Max | 1100/1550 | xe `force_probe`, best effort |
+| VMs / BMC | virtio, QXL, bochs, ASPEED, Matrox | display only, CPU |
+
+## SDR coverage
+RTL-SDR (DVB driver blacklisted), HackRF, Airspy R2/Mini, Airspy HF+, LimeSDR/Mini, PlutoSDR (libiio), USRP B2xx/B200mini (UHD; FPGA images via `uhd_images_downloader` or USB), KrakenSDR (5 RTL dongles, serials 1000-1004), SDRplay RSP1/1A/1B/2/duo/dx/dx-R2 (detected; the API is proprietary, so it is an **online install only**), Nuand bladeRF / bladeRF 2.0 micro (SoapyBladeRF). SoapySDR plus all modules are on the ISO.
+
+## Tests
+```sh
+python3 hwdetect/tests/test_hwdetect.py                       # 57 + 85 real PCI IDs (2011-2026), scenarios, SDR table + udev, CLI
+sudo tests/qemu-live-boot.sh artifacts/*.iso bios artifacts/test-run
+sudo tests/qemu-live-boot.sh artifacts/*.iso uefi artifacts/test-run
+sudo tests/qemu-autoinstall.sh artifacts/*.iso artifacts/test-run uefi online   # unattended install to qcow2, then first boot
+```

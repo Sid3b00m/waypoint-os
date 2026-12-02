@@ -1,0 +1,4 @@
+#!/bin/sh
+xsetroot -solid '#0f1412' 2>/dev/null
+openbox &
+exec calamares -D 6 2>/var/log/calamares-stderr.log

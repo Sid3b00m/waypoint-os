@@ -1,0 +1,61 @@
+# FCC Part 97 (Amateur Radio Service) profile.
+# Rules cited are 47 CFR as published on eCFR (checked 2026-11-30). See README "Legal notes".
+regulatory:
+  service: ham
+  id:
+    mode: voice                 # voice | cw | both. 97.119(b): CW or English phone both OK
+    interval_s: 600             # 97.119(a): at least every 10 minutes during a communication
+    margin_s: 60                # so we actually ID at ~9 minutes
+    every_transmission: true    # 97.119(a): "at the end of each communication" - we ID at the end of every AI reply
+    on_session_end: true
+    session_idle_s: 120
+    phonetic: true              # 97.119(b)(2): phonetic alphabet encouraged
+    cw_wpm: 20                  # 97.119(b)(1): automatic CW ID must not exceed 20 WPM
+    cw_freq_hz: 800
+    cw_level: 0.4
+    voice_template: "{callsign_plain}, {callsign}, automatic A I assistant."
+  content:
+    block_business: true        # 97.113(a)(2)-(3): no communications for hire / pecuniary interest / on behalf of an employer
+    business_phrases:
+      - for my business
+      - for my company
+      - for my employer
+      - for work
+      - my customer
+      - my customers
+      - customer order
+      - place an order
+      - price quote
+      - quote me
+      - invoice
+      - sales pitch
+      - advertise
+      - advertisement
+      - buy from
+      - for sale
+      - make money
+      - business plan
+      - job site
+      - dispatch
+    profanity_filter: true      # 97.113(a)(4): no obscene or indecent words
+    extra_profanity: []
+    allowed_topics: []          # empty = general questions OK
+    refuse_message: "Sorry, business or commercial traffic is not allowed on amateur radio."
+  control:
+    require_control_operator: true    # 97.109: a licensed control operator is responsible; this is NOT an
+                                      # automatically controlled station (see README)
+    auto_disable_after_min: 60        # AI turns itself off if the control operator hasn't sent a valid PIN code
+    announce_ai: true
+  frequency:
+    mhz: null                   # optional: set your operating frequency to sanity-check it
+    licensed_mhz: []
+    allowed_bands_mhz: [[50, 54], [144, 148], [222, 225], [420, 450], [902, 928], [1240, 1300]]
+    enforce: false
+  system_prompt: >-
+    You are on an amateur radio frequency. Never help with anything commercial, for pay, for an
+    employer, or sales and advertising; never use profanity; never encode or obscure meaning; never
+    play or describe music lyrics; keep it friendly and factual. Do not read out the station call sign;
+    the station adds its own identification.
+
+dtmf:
+  pin: ""                       # strongly recommended: a 3-4 digit PIN so only the control operator can turn the AI on

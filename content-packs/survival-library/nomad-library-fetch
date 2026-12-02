@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""nomad-library-fetch: download or unpack the NOMAD free survival library on the device.
+
+Small-ISO model: the ISO ships only collections/survival-library.json (a few KB).
+On first boot (or from the dashboard later) this script fetches every item,
+checks its sha256, and stores it under the library dir. Offline installs can use
+a pack tarball from a USB stick instead (--from-pack).
+
+  nomad-library-fetch                       # online, default catalog + dest
+  nomad-library-fetch --dry-run             # show what would download and the size
+  nomad-library-fetch --category first-aid-medical --category food-preservation
+  nomad-library-fetch --from-pack /media/usb/nomad-survival-library-2026-12-01.tar
+  nomad-library-fetch --import              # then add everything to the Books app
+  nomad-library-fetch --tier full           # everything (default online: essentials only)
+
+Tiers: every item is "essentials" or "full". Online installs default to essentials
+(first boot); --tier full adds the rest. --from-pack defaults to full, since the
+bytes are already local.
+Wikibooks items carry a bundled_path: the file ships in the ISO next to this
+script (bundled/) and is copied, not downloaded.
+Items marked personal_use_only (the Hesperian guides) are never in a pack or
+mirror: they are downloaded from their original source for the owner's own,
+non-commercial use. Skip them with --no-personal-use.
+
+Download order per item: pack mirror (catalog pack_mirror_base or --mirror) ->
+original source_url -> mirror_urls. A file is accepted only if its sha256 matches
+the catalog. Project Gutenberg rebuilds its EPUBs from time to time; pass
+--allow-updated-gutenberg to accept a newer Gutenberg file (hash is re-recorded).
+Exit code is 0 when every selected item is present and verified, 1 otherwise.
+"""
+import argparse, hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_CATALOG = next((p for p in [
+    "/opt/project-nomad/collections/survival-library.json",
+    os.path.join(HERE, "..", "..", "collections", "survival-library.json"),
+    os.path.join(HERE, "survival-library.json")] if os.path.exists(p)), None)
+DEFAULT_DEST = os.environ.get("NOMAD_LIBRARY_DIR", "/opt/project-nomad/storage/library/survival")
+UA = "NOMAD-library-fetch/1.0 (+offline survival library; respects mirrors)"
+
+def log(*a): print(*a, flush=True)
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+    return h.hexdigest()
+
+def load_catalog(src):
+    if src.startswith(("http://", "https://")):
+        req = urllib.request.Request(src, headers={"User-Agent": UA})
+        return json.load(urllib.request.urlopen(req, timeout=60))
+    with open(src) as f: return json.load(f)
+
+def download(url, dest, retries=3, timeout=180):
+    tmp = dest + ".part"
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=timeout) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            os.replace(tmp, dest); return True
+        except Exception as e:
+            err = e; time.sleep(2 * attempt)
+    if os.path.exists(tmp): os.remove(tmp)
+    raise err
+
+BUNDLED_DIRS = [HERE, "/opt/project-nomad/content-packs/survival-library"]
+
+def candidates(item, mirror_base):
+    urls = []
+    if mirror_base and item.get("redistributable", True): urls.append(mirror_base.rstrip("/") + "/" + item["path"])
+    urls.append(item["source_url"]); urls += item.get("mirror_urls") or []
+    return urls
+
+def fetch_item(item, dest_root, mirror_base, allow_updated):
+    dest = os.path.join(dest_root, item["path"])
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.exists(dest) and sha256(dest) == item["sha256"]:
+        return "present"
+    if item.get("bundled_path"):
+        for d in BUNDLED_DIRS:
+            src = os.path.join(d, item["bundled_path"])
+            if os.path.exists(src) and sha256(src) == item["sha256"]:
+                shutil.copy2(src, dest); return "bundled"
+    errors = []
+    for url in candidates(item, mirror_base):
+        try:
+            download(url, dest)
+        except Exception as e:
+            errors.append(f"{url}: {e}"); continue
+        got = sha256(dest)
+        if got == item["sha256"]:
+            return "downloaded"
+        if allow_updated and item.get("collection") == "project-gutenberg" and not (mirror_base and url.startswith(mirror_base)):
+            with open(dest, "rb") as f:
+                if f.read(2) == b"PK":
+                    item["sha256"] = got; item["size_bytes"] = os.path.getsize(dest); item["updated_upstream"] = True
+                    return "downloaded (updated upstream)"
+        errors.append(f"{url}: sha256 mismatch ({got[:12]}...)")
+        os.remove(dest)
+    raise RuntimeError("; ".join(errors))
+
+def from_pack(pack, dest_root, items):
+    want = {i["path"]: i for i in items}
+    with tarfile.open(pack) as tf:
+        for m in tf.getmembers():
+            if not m.isfile(): continue
+            rel = m.name.split("/", 1)[1] if "/" in m.name else m.name
+            if rel not in want: continue
+            if os.path.isabs(rel) or ".." in rel.split("/"): continue
+            dest = os.path.join(dest_root, rel); os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with tf.extractfile(m) as src, open(dest + ".part", "wb") as out: shutil.copyfileobj(src, out, 1 << 20)
+            os.replace(dest + ".part", dest)
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--catalog", default=DEFAULT_CATALOG, help="catalog JSON path or URL")
+    ap.add_argument("--dest", default=DEFAULT_DEST)
+    ap.add_argument("--mirror", help="base URL of a full pack mirror (overrides catalog pack_mirror_base)")
+    ap.add_argument("--category", action="append", help="only these categories (repeatable)")
+    ap.add_argument("--from-pack", help="offline: pack tarball made by make_pack.sh")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--allow-updated-gutenberg", action="store_true")
+    ap.add_argument("--tier", choices=["essentials", "full"], help="essentials (default online) or full (default with --from-pack)")
+    ap.add_argument("--no-personal-use", action="store_true", help="skip personal-use-only items (Hesperian)")
+    ap.add_argument("--import", dest="do_import", action="store_true", help="run nomad-library-import afterwards")
+    a = ap.parse_args()
+    if not a.catalog: sys.exit("no catalog found; pass --catalog")
+    cat = load_catalog(a.catalog)
+    tier = a.tier or ("full" if a.from_pack else cat.get("default_tier", "essentials"))
+    items = [i for i in cat["items"]
+             if (i.get("redistributable", True) or (i.get("personal_use_only") and not a.no_personal_use))
+             and (not a.category or i["category"] in a.category)
+             and (tier == "full" or i.get("tier", "essentials") == "essentials")]
+    total = sum(i["size_bytes"] for i in items)
+    log(f"{cat.get('name','library')} [{tier}]: {len(items)} items, {total/1e6:.0f} MB -> {a.dest}")
+    if a.dry_run:
+        for i in items: log(f"  [{i['category']}] {i['title']} ({i['size_bytes']/1e6:.1f} MB) {i['license']}")
+        return 0
+    os.makedirs(a.dest, exist_ok=True)
+    free = shutil.disk_usage(a.dest).free
+    if free < total * 1.1: sys.exit(f"not enough space: need ~{total/1e6:.0f} MB, have {free/1e6:.0f} MB")
+    if a.from_pack:
+        log(f"unpacking {a.from_pack} ..."); from_pack(a.from_pack, a.dest, items)
+    mirror = a.mirror or cat.get("pack_mirror_base")
+    ok = fail = 0; failures = []
+    import concurrent.futures as cf
+    with cf.ThreadPoolExecutor(max(1, a.jobs)) as ex:
+        futs = {ex.submit(fetch_item, i, a.dest, None if a.from_pack and not a.mirror else mirror, a.allow_updated_gutenberg): i for i in items}
+        for f in cf.as_completed(futs):
+            i = futs[f]
+            try: log(f"  ok   {f.result():<12} {i['path']}"); ok += 1
+            except Exception as e: log(f"  FAIL {i['path']}: {e}"); fail += 1; failures.append(i["id"])
+    # local manifest the importer and dashboard read
+    local = dict(cat); local["items"] = items; local["installed_tier"] = tier; local["installed_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z"); local["failed_ids"] = failures
+    with open(os.path.join(a.dest, "catalog.json"), "w") as f: json.dump(local, f, indent=2)
+    log(f"done: {ok} verified, {fail} failed")
+    if a.do_import and ok:
+        imp = os.path.join(HERE, "nomad-library-import")
+        subprocess.call([sys.executable, imp, "--library", a.dest])
+    return 0 if fail == 0 else 1
+
+if __name__ == "__main__":
+    sys.exit(main())

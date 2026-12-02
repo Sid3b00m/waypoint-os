@@ -1,0 +1,19 @@
+Waypoint OS
+Copyright 2026 Waypoint OS contributors
+
+This product is a derivative of Project N.O.M.A.D. (Project NOMAD) by Crosstalk Solutions, LLC
+(https://github.com/Crosstalk-Solutions/project-nomad, https://www.projectnomad.us),
+based on upstream release v1.35.2 (commit 8dcb8ea), licensed under the Apache License, Version 2.0.
+The upstream commit history is kept in this repository. Files changed from upstream are listed by
+`git diff 8dcb8ea --stat`.
+
+Waypoint OS is an unofficial, independent project. It is not affiliated with or endorsed by
+Crosstalk Solutions, Canonical/Ubuntu, or any content publisher. "Project N.O.M.A.D." and
+"Project NOMAD" are names of Crosstalk Solutions.
+
+radio-ai-gateway/ is distributed under its own MIT License (radio-ai-gateway/LICENSE).
+
+Third-party content (books, Wikipedia, AI models, container images) is NOT included in this
+repository. It is downloaded by the device at first boot from its original publishers under
+their own licenses; see content-packs/survival-library/README.md and the license fields in
+collections/survival-library.json.

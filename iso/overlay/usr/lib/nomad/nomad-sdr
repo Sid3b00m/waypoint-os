@@ -1,0 +1,28 @@
+#!/bin/bash
+# Detect SDRs (boot + udev hotplug) and start/stop OpenWebRX accordingly.
+NOMAD_TAG=sdr; source /usr/lib/nomad/common.sh
+sleep 2   # let udev finish enumerating the device
+/usr/lib/nomad/hwdetect/nomad-hwdetect sdr --write | tee -a "$NOMAD_LOG/nomad.log"
+n=$(python3 -c 'import json;print(json.load(open("/var/lib/nomad/hw/sdr.json"))["count"])')
+online_only=$(python3 -c 'import json;print(" ".join(json.load(open("/var/lib/nomad/hw/sdr.json"))["needs_online_install"]))')
+[[ -n $online_only ]] && nlog "note: $online_only needs a proprietary driver (SDRplay API v3) - install from sdrplay.com when online"
+systemctl is-active -q docker || { step sdr done "$n SDR(s); docker not running"; exit 0; }
+C=nomad_openwebrx
+if [[ $n -gt 0 && $NOMAD_SDR_AUTOSTART == 1 ]]; then
+  if ! docker image inspect "$NOMAD_OPENWEBRX_IMAGE" >/dev/null 2>&1; then
+    tarf=$(ls /media/nomad-data/images/openwebrx*.tar "$NOMAD_SHARE"/images/openwebrx*.tar 2>/dev/null | head -1)
+    if [[ -n $tarf ]]; then docker load -i "$tarf"
+    elif online; then docker pull -q "$NOMAD_OPENWEBRX_IMAGE"
+    else step sdr pending "$n SDR(s) found; OpenWebRX image needs internet or NOMAD-DATA/images/openwebrx.tar"; exit 0; fi
+  fi
+  if docker inspect $C >/dev/null 2>&1; then docker start $C >/dev/null
+  else
+    docker run -d --name $C --restart unless-stopped --device /dev/bus/usb:/dev/bus/usb -p 8073:8073 \
+      -v nomad-openwebrx-settings:/var/lib/openwebrx -v nomad-openwebrx-etc:/etc/openwebrx \
+      --tmpfs /tmp:size=64m "$NOMAD_OPENWEBRX_IMAGE" >/dev/null
+  fi
+  step sdr done "$n SDR(s); OpenWebRX on http://$(host_ip):8073"
+else
+  docker inspect $C >/dev/null 2>&1 && docker stop $C >/dev/null
+  step sdr done "no SDR detected"
+fi

@@ -1,0 +1,5 @@
+work/
+artifacts/*.iso
+artifacts/*.manifest
+artifacts/test-*/
+__pycache__/

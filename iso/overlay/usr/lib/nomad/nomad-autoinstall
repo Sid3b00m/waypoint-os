@@ -1,0 +1,51 @@
+#!/bin/bash
+# Unattended install of the live system to a local disk. DESTRUCTIVE: only runs when the kernel
+# command line contains nomad.autoinstall (the "Automatic install" boot entry).
+#   nomad.disk=/dev/sdX   pick the disk (default: largest non-removable disk >= 20 GB, not the boot medium)
+#   nomad.after=reboot|poweroff|none   (default reboot)
+#   nomad.user=nomad nomad.password=nomad  (password must be changed at first login)
+set -euo pipefail
+arg(){ tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | tail -1; }
+grep -qw nomad.autoinstall /proc/cmdline || { echo "nomad.autoinstall not on kernel cmdline; refusing"; exit 1; }
+SRC=/cdrom/casper/filesystem.squashfs; [[ -f $SRC ]] || SRC=/run/live/medium/casper/filesystem.squashfs
+AFTER=$(arg nomad.after); AFTER=${AFTER:-reboot}
+USERN=$(arg nomad.user); USERN=${USERN:-nomad}; PASS=$(arg nomad.password); PASS=${PASS:-nomad}
+bootdev=$(lsblk -no PKNAME "$(findmnt -no SOURCE /cdrom 2>/dev/null || echo /dev/null)" 2>/dev/null | head -1 || true)
+DISK=$(arg nomad.disk)
+if [[ -z $DISK ]]; then
+  DISK=$(lsblk -dnbo NAME,SIZE,TYPE,RM | awk -v b="$bootdev" '$3=="disk" && $4==0 && $1!=b && $1!~/^(loop|sr|zram)/ && $2>=20e9 {print $2, "/dev/"$1}' | sort -rn | head -1 | cut -d' ' -f2)
+fi
+[[ -b ${DISK:-} ]] || { echo "!! no suitable target disk found (need >= 20 GB, non-removable). Use nomad.disk=/dev/XXX"; exit 1; }
+echo "==> Project Nomad automatic install to $DISK ($(lsblk -dno SIZE,MODEL "$DISK")) - ALL DATA ON IT WILL BE ERASED"
+for i in 10 9 8 7 6 5 4 3 2 1; do echo -n "$i "; sleep 1; done; echo
+P=$DISK; [[ $DISK =~ (nvme|mmcblk|loop) ]] && P=${DISK}p
+umount -R /target 2>/dev/null || true; swapoff -a || true
+wipefs -af "$DISK" >/dev/null; sgdisk -Z "$DISK" >/dev/null
+sgdisk -n1:1M:+1M -t1:EF02 -c1:bios_grub -n2:0:+512M -t2:EF00 -c2:EFI -n3:0:0 -t3:8300 -c3:nomad-root "$DISK" >/dev/null
+partprobe "$DISK"; udevadm settle; sleep 1
+mkfs.vfat -F32 -n EFI "${P}2" >/dev/null; mkfs.ext4 -qF -L nomad-root "${P}3"
+mkdir -p /target; mount "${P}3" /target
+echo "==> copying system ($(du -h "$SRC" | cut -f1) compressed)"
+unsquashfs -f -q -d /target "$SRC"
+mkdir -p /target/boot/efi; mount "${P}2" /target/boot/efi
+cat > /target/etc/fstab <<F
+UUID=$(blkid -s UUID -o value "${P}3")  /          ext4  errors=remount-ro  0 1
+UUID=$(blkid -s UUID -o value "${P}2")  /boot/efi  vfat  umask=0077         0 1
+/swap.img  none  swap  sw  0 0
+F
+fallocate -l 2G /target/swap.img && chmod 600 /target/swap.img && mkswap -q /target/swap.img
+for d in dev dev/pts proc sys run; do mount --bind /$d /target/$d; done
+[[ -d /sys/firmware/efi/efivars ]] && mount --bind /sys/firmware/efi/efivars /target/sys/firmware/efi/efivars || true
+echo "==> configuring"
+chroot /target /usr/lib/nomad/nomad-target-finalize
+chroot /target useradd -m -s /bin/bash -G sudo,docker,plugdev,dialout,audio,video "$USERN" 2>/dev/null || true
+echo "$USERN:$PASS" | chroot /target chpasswd; chroot /target chage -d 0 "$USERN"
+echo "==> installing boot loaders (BIOS + UEFI/Secure Boot)"
+chroot /target grub-install --target=i386-pc --recheck "$DISK"
+nvram=--no-nvram; [[ -d /sys/firmware/efi ]] && nvram=""
+chroot /target grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --uefi-secure-boot $nvram
+chroot /target grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --uefi-secure-boot --removable --no-nvram
+chroot /target update-grub
+sync; umount -R /target
+echo "==> NOMAD_AUTOINSTALL_OK: installed to $DISK; user '$USERN' (password change forced at first login)"
+case $AFTER in poweroff) systemctl poweroff;; reboot) eject -m /cdrom 2>/dev/null || true; systemctl reboot;; esac

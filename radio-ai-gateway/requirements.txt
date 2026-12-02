@@ -1,0 +1,11 @@
+numpy>=1.24
+scipy>=1.10
+pyyaml>=6
+requests>=2.28
+pyserial>=3.5
+sounddevice>=0.4
+faster-whisper>=1.0
+piper-tts>=1.2
+pytest>=7
+# Raspberry Pi GPIO PTT/COS only:
+# gpiod>=2.1

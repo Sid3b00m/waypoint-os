@@ -1,0 +1,30 @@
+# Baofeng UV-5R / UV-82 / BF-F8HP / UV-K5 (and other Kenwood K1 2-pin HTs) + AIOC "All-In-One-Cable".
+# AIOC: open-source USB adapter that plugs straight into the K1 jack. It enumerates as a USB sound
+# card (CM108-compatible) plus a virtual serial port (/dev/ttyACM0). PTT = DTR asserted & RTS clear
+# (AIOC default); it can also key via CM108-style HID GPIO (set ptt.method: cm108).
+# HTs have no COS output, so squelch is detected from audio level.
+hardware_notes: >-
+  Radio menu: SAVE (battery saver) OFF, VOX OFF, TDR/dual-watch OFF, ROGER beep OFF, STE ON,
+  TOT >= 60 s, SQL 3-5, volume ~40% and never move it after calibration (K1 audio is volume-dependent).
+  Put a clip-on ferrite on the USB cable at both ends; keep the antenna away from the computer or use
+  an external antenna and LOW power.
+audio:
+  input_device: "All-In-One-Cable"   # substring of the PortAudio device name (see `radio-ai-gateway devices`)
+  output_device: "All-In-One-Cable"
+  rate: 48000
+  rx_gain: 1.0
+  tx_gain: 0.25            # Baofeng mic input is very sensitive; start low and raise until clean deviation
+ptt:
+  method: aioc
+  serial_port: /dev/ttyACM0
+  pre_key_s: 0.45          # Baofeng TX ramp-up; with SAVE on the far end may need ~0.6 s
+  tail_s: 0.25
+squelch:
+  source: audio
+  open_threshold_db: -38
+  close_threshold_db: -45
+  attack_ms: 80
+  hang_ms: 900             # bridges word gaps and the squelch tail
+  trim_tail_ms: 300        # cut the squelch-tail noise burst (or enable STE on both radios)
+tx:
+  max_tx_s: 45             # stay under the radio TOT (Baofeng default menu 9 TOT = 60 s)

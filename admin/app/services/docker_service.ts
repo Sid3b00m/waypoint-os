@@ -11,6 +11,8 @@ import env from '#start/env'
 import {
   ZIM_STORAGE_PATH,
   BOOKS_STORAGE_PATH,
+  BOOKS_INBOX_STORAGE_PATH,
+  LIBRARY_PACKS_STORAGE_PATH,
   CALIBRE_EMPTY_LIBRARY_ASSET_PATH,
   VAULTWARDEN_STORAGE_PATH,
   MESHCORE_WEB_STORAGE_PATH,
@@ -1152,6 +1154,15 @@ export class DockerService {
       // the library and create book folders on upload (Docker creates bind dirs as root otherwise).
       await chown(booksDir, CALIBRE_WEB_UID, CALIBRE_WEB_GID)
       await chown(metadataPath, CALIBRE_WEB_UID, CALIBRE_WEB_GID)
+
+      // Drop folder (Calibre-Web-Automated ingest) and content-pack folder. Pre-create both so
+      // Docker doesn't make them root-owned; the inbox must be writable by the container user
+      // because CWA deletes files after importing them.
+      const inboxDir = join(process.cwd(), BOOKS_INBOX_STORAGE_PATH)
+      const packsDir = join(process.cwd(), LIBRARY_PACKS_STORAGE_PATH)
+      await mkdir(inboxDir, { recursive: true })
+      await mkdir(packsDir, { recursive: true })
+      await chown(inboxDir, CALIBRE_WEB_UID, CALIBRE_WEB_GID)
     } catch (error: any) {
       this._broadcast(
         SERVICE_NAMES.CALIBREWEB,

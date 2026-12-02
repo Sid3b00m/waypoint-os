@@ -1,0 +1,11 @@
+# Box/desktop testing without a radio: WAV in, WAV out, mock or real LLM.
+profile: profiles/ham.yaml
+hardware: hardware/generic-vox.yaml
+station: {callsign: N0CALL, control_operator: N0CALL}
+audio:
+  backend: sim
+  rate: 48000
+  sim: {output_dir: out/sim, gap_s: 2.0, tail_silence_s: 2.0}
+llm:
+  provider: mock
+logging: {transcript: out/sim/transcript.jsonl}

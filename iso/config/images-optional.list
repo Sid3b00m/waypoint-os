@@ -1,0 +1,5 @@
+# NOT on the lean ISO by default (pulled at first boot, or docker-loaded from NOMAD-DATA/images/*.tar).
+# Build with PRELOAD_OPTIONAL=1 to bake these in too (adds ~3 GB).
+books           docker.io/crocodilestick/calibre-web-automated:v4.0.8
+ollama          docker.io/ollama/ollama:0.33.3
+openwebrx       docker.io/slechev/openwebrxplus:1.2.132

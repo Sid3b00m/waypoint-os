@@ -1,0 +1,13 @@
+#!/bin/bash
+# Live-session entry point (only when booted from the ISO).
+if grep -qw nomad.autoinstall /proc/cmdline; then
+  exec /usr/lib/nomad/nomad-autoinstall
+fi
+if grep -qw nomad.installer=text /proc/cmdline; then
+  echo "Live text session. Install with: sudo /usr/lib/nomad/nomad-autoinstall (reboot with the 'Automatic install' entry)"; exit 0
+fi
+# graphical Calamares installer
+export HOME=/root
+if ! xinit /usr/lib/nomad/calamares-session -- :0 vt7 -nolisten tcp -keeptty >/var/log/nomad-calamares-x.log 2>&1; then
+  echo "Graphical installer could not start (see /var/log/nomad-calamares-x.log). Reboot and pick 'Automatic install'."
+fi

@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""nomad-library-import: add the downloaded survival library to NOMAD's Books app
+(Calibre-Web-Automated) with proper title, author, tags and license notes.
+
+Modes (--mode, default auto):
+  container  docker exec <books container> calibredb add ...  (best: keeps our metadata)
+             The library dir must be mounted in the container at /nomad-library
+             (the NOMAD catalog entry does this, read-only).
+  local      calibredb on the host against --calibre-library (for testing / no Docker)
+  ingest     copy files into the books-inbox drop folder; CWA imports them itself
+             (metadata then comes from the file, which is weaker for scanned PDFs)
+auto = container if the books container is running, else ingest.
+
+Every book gets the identifier nomad:<item id>, so re-runs skip what is already in
+the library. State is also kept in <library>/.imported.json.
+"""
+import argparse, json, os, shutil, subprocess, sys, html
+
+STORAGE = os.environ.get("NOMAD_STORAGE_PATH", "/opt/project-nomad/storage")
+CONTAINER = os.environ.get("NOMAD_BOOKS_CONTAINER", "nomad_calibreweb")
+CATEGORY_LABELS = {
+    "survival-general": "Survival", "bushcraft-shelter": "Bushcraft & Shelter", "scouting-fieldcraft": "Scouting & Fieldcraft",
+    "first-aid-medical": "First Aid & Medical", "water-sanitation-hygiene": "Water, Sanitation & Hygiene",
+    "food-preservation": "Food Preservation", "food-cooking": "Camp Cooking", "foraging-plants": "Foraging & Plants",
+    "knots-rope-rigging": "Knots, Rope & Rigging", "navigation-weather-comms": "Navigation, Weather & Signals",
+    "preparedness-disaster": "Disaster Preparedness", "homestead-skills": "Homestead Skills",
+    "radio-comms": "Radio & Communications", "trapping-fishing": "Trapping & Fishing",
+    "homestead-farming": "Homestead: Farming", "homestead-gardening": "Homestead: Gardening & Seeds",
+    "homestead-orchards": "Homestead: Orchards & Fruit", "homestead-livestock": "Homestead: Livestock & Poultry",
+    "homestead-bees": "Homestead: Beekeeping", "homestead-dairy": "Homestead: Dairy & Cheese",
+    "homestead-meat-curing": "Homestead: Butchering & Curing", "homestead-building": "Homestead: Building & Fences",
+    "homestead-crafts": "Homestead: Crafts, Soap & Leather", "homestead-herbal-medicine": "Homestead: Herbal Medicine",
+    "homestead-water-power": "Homestead: Water, Wells & Power", "homestead-woodlot-tools": "Homestead: Woodlot & Tools",
+}
+
+def license_tag(it):
+    lic = it.get("license", "")
+    if lic.startswith("Public domain"): return "Public Domain"
+    if lic.startswith("CC BY-SA"): return "CC BY-SA"
+    return "Personal Use Only"
+
+COLLECTION_TAGS = {"us-military": "US Military", "us-government": "US Government", "usda-farmers-bulletins": "USDA Farmers' Bulletin",
+                   "wikibooks": "Wikibooks", "hesperian": "Hesperian"}
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+def container_running():
+    if not shutil.which("docker"): return False
+    r = run(["docker", "inspect", "-f", "{{.State.Running}}", CONTAINER])
+    return r.returncode == 0 and r.stdout.strip() == "true"
+
+def calibredb_cmd(mode, lib):
+    if mode == "container":
+        return ["docker", "exec", "-u", os.environ.get("NOMAD_BOOKS_UIDGID", "1000:1000"), "-e", "HOME=/config", CONTAINER,
+                os.environ.get("NOMAD_CALIBREDB_IN_CONTAINER", "/app/calibre/calibredb"), "--library-path", "/calibre-library"]
+    exe = shutil.which("calibredb") or os.environ.get("CALIBREDB")
+    if not exe: sys.exit("calibredb not found (set CALIBREDB=/path/to/calibredb)")
+    return [exe, "--library-path", lib]
+
+def already(base, iid):
+    r = run(base + ["search", f"identifiers:nomad:{iid}"])
+    return r.returncode == 0 and r.stdout.strip() != ""
+
+def comments(it):
+    parts = [f"<p><b>License:</b> {html.escape(it['license'])}</p>",
+             f"<p><b>Source:</b> <a href=\"{html.escape(it.get('info_url') or it['source_url'])}\">{html.escape(it.get('info_url') or it['source_url'])}</a></p>",
+             f"<p><b>Evidence:</b> {html.escape(it.get('license_evidence',''))}</p>",
+             "<p>Part of the NOMAD Free Survival Library.</p>"]
+    if it.get("notes"): parts.insert(0, f"<p>{html.escape(it['notes'])}</p>")
+    return "".join(parts)
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--library", default=os.path.join(STORAGE, "library", "survival"))
+    ap.add_argument("--mode", choices=["auto", "container", "local", "ingest"], default="auto")
+    ap.add_argument("--calibre-library", default=os.path.join(STORAGE, "books"))
+    ap.add_argument("--inbox", default=os.path.join(STORAGE, "books-inbox"))
+    ap.add_argument("--delete-source", action="store_true", help="delete each downloaded file once it is in the Books library (saves disk; re-run nomad-library-fetch to restore)")
+    ap.add_argument("--container-mount", default="/nomad-library/survival", help="where --library is visible inside the container")
+    a = ap.parse_args()
+    cat = json.load(open(os.path.join(a.library, "catalog.json")))
+    mode = a.mode if a.mode != "auto" else ("container" if container_running() else "ingest")
+    state_path = os.path.join(a.library, ".imported.json")
+    state = json.load(open(state_path)) if os.path.exists(state_path) else {}
+    print(f"import mode: {mode}; {len(cat['items'])} catalog items")
+    added = skipped = failed = 0
+    base = calibredb_cmd(mode, a.calibre_library) if mode in ("container", "local") else None
+    for it in cat["items"]:
+        src = os.path.join(a.library, it["path"])
+        if state.get(it["id"]) == it["sha256"]:
+            skipped += 1; continue
+        if it["id"] in cat.get("failed_ids", []) or not os.path.exists(src):
+            continue
+        if mode == "ingest":
+            os.makedirs(a.inbox, exist_ok=True)
+            # name the file after the title so CWA's fallback metadata is readable
+            safe = "".join(c if c.isalnum() or c in " -_,.()" else "_" for c in f"{it['title']} - {it['author']}")[:150]
+            dst = os.path.join(a.inbox, f"{safe}.{it['format']}")
+            shutil.copy2(src, dst + ".tmp"); os.replace(dst + ".tmp", dst)   # finish writing before CWA sees it
+            state[it["id"]] = it["sha256"]; added += 1; continue
+        if already(base, it["id"]):
+            state[it["id"]] = it["sha256"]; skipped += 1; continue
+        path_in = os.path.join(a.container_mount, it["path"]) if mode == "container" else src
+        tags = ",".join(["NOMAD Library", CATEGORY_LABELS.get(it["category"], it["category"]),
+                         license_tag(it), COLLECTION_TAGS.get(it.get("collection"), "Classic")])
+        cmd = base + ["add", "--duplicates", "--title", it["title"], "--authors", it["author"].replace(" / ", " & "),
+                      "--tags", tags, "--identifier", f"nomad:{it['id']}", "--languages", "eng", path_in]
+        r = run(cmd)
+        if r.returncode != 0:
+            print(f"  FAIL {it['id']}: {r.stderr.strip()[-300:]}"); failed += 1; continue
+        # calibredb add prints "Added book ids: N"
+        bid = r.stdout.strip().split(":")[-1].strip().split(",")[0]
+        meta = ["--field", f"comments:{comments(it)}"]
+        if it.get("year"): meta += ["--field", f"pubdate:{it['year']}-06-15"]
+        run(base + ["set_metadata", bid] + meta)
+        state[it["id"]] = it["sha256"]; added += 1
+        print(f"  added #{bid} {it['title']}")
+        if a.delete_source: os.remove(src)
+    json.dump(state, open(state_path, "w"), indent=1)
+    print(f"done: {added} added, {skipped} already present, {failed} failed")
+    return 1 if failed else 0
+
+if __name__ == "__main__":
+    sys.exit(main())

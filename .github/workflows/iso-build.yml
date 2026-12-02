@@ -1,0 +1,46 @@
+name: Build Waypoint OS ISO
+on:
+  workflow_dispatch:
+  push:
+    paths: [ "iso/**", "admin/**", "install/**", "collections/**", "content-packs/**", ".github/workflows/iso-build.yml" ]
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 iso/hwdetect/tests/test_hwdetect.py
+  iso:
+    # full ISO build (~2 h) only on manual dispatch; pushes run the unit tests
+    if: github.event_name == 'workflow_dispatch'
+    needs: unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Host dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y mmdebstrap xorriso squashfs-tools mtools dosfstools \
+            grub-pc-bin grub-efi-amd64-bin skopeo ubuntu-keyring rsync python3-yaml qemu-system-x86 qemu-utils ovmf
+      - name: Build ISO
+        run: sudo -E ./iso/build.sh all
+        env:
+          NOMAD_SRC: ${{ github.workspace }}
+          RADIO_SRC: /nonexistent
+      - name: Boot test (BIOS + UEFI, TCG if no KVM)
+        run: |
+          ISO=$(ls iso/artifacts/*.iso)
+          sudo ./iso/tests/qemu-live-boot.sh "$ISO" bios iso/artifacts/test-ci || true
+          sudo ./iso/tests/qemu-live-boot.sh "$ISO" uefi iso/artifacts/test-ci || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nomad-iso
+          path: |
+            iso/artifacts/*.iso
+            iso/artifacts/*.sha256
+            iso/artifacts/*.manifest
+            iso/artifacts/test-ci/*.log
+            iso/artifacts/test-ci/*.png
+          retention-days: 7

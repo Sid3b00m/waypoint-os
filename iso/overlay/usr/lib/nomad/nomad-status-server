@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Tiny first-boot status page on :8099 (also /status.json). Read-only; no external assets."""
+import html, json, os, subprocess, time, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORT = int(os.environ.get("NOMAD_STATUS_PORT", "8099"))
+def j(path, default=None):
+    try:
+        return json.load(open(path))
+    except Exception:
+        return default
+def creds():
+    out = {}
+    try:
+        for l in open("/etc/nomad/credentials.env"):
+            k, _, v = l.strip().partition("=")
+            out[k] = v
+    except OSError:
+        pass
+    return out
+def ip():
+    try:
+        return subprocess.run(["sh", "-c", "ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i==\"src\"){print $(i+1);exit}}'"],
+                              capture_output=True, text=True, timeout=3).stdout.strip() or "localhost"
+    except Exception:
+        return "localhost"
+def downloads():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8080/api/downloads/jobs", timeout=3) as r:
+            d = json.loads(r.read())
+            return d if isinstance(d, list) else d.get("jobs", [])
+    except Exception:
+        return None
+def tail(n=40):
+    try:
+        return open("/var/log/nomad/nomad.log").read().splitlines()[-n:]
+    except OSError:
+        return []
+def status():
+    return {"host": os.uname().nodename, "ip": ip(), "steps": j("/var/lib/nomad/status/steps.json", {}),
+            "content": j("/var/lib/nomad/content-state.json", {}), "gpu": j("/var/lib/nomad/hw/gpu.json", {}),
+            "sdr": j("/var/lib/nomad/hw/sdr.json", {}), "downloads": downloads(), "books": creds(),
+            "content_done": os.path.exists("/var/lib/nomad/content.done"), "log": tail()}
+
+CSS = ("body{font-family:system-ui,sans-serif;margin:2em;background:#0f1412;color:#e6efe9}h1{color:#9fd8a8}"
+       "table{border-collapse:collapse;margin:.5em 0 1.5em}td,th{border:1px solid #2c3a33;padding:.35em .7em;text-align:left}"
+       ".done{color:#7ee08a}.running,.downloading{color:#f2c94c}.failed,.retry{color:#ff7b72}.waiting,.pending{color:#9bb}"
+       "pre{background:#060908;padding:1em;overflow:auto;font-size:12px}a{color:#8fd3ff}.bar{background:#2c3a33;width:220px;height:10px}"
+       ".bar>div{background:#7ee08a;height:10px}")
+def page(s):
+    e = html.escape
+    rows = "".join(f"<tr><td>{e(k)}</td><td class='{e(v.get('state',''))}'>{e(v.get('state',''))}</td><td>{e(v.get('detail',''))}</td><td>{e(v.get('time',''))}</td></tr>"
+                   for k, v in s["steps"].items())
+    packs = "".join(f"<tr><td>{e(k)}</td><td class='{e(v.get('state',''))}'>{e(v.get('state',''))}</td><td>{e(v.get('detail',''))}</td><td>{v.get('attempts',0)}</td></tr>"
+                    for k, v in (s["content"].get("packs") or {}).items())
+    dl = ""
+    for d in s["downloads"] or []:
+        pct = d.get("progress") or d.get("percent") or 0
+        try:
+            pct = float(pct)
+        except Exception:
+            pct = 0
+        dl += (f"<tr><td>{e(str(d.get('filename') or d.get('title') or d.get('id')))}</td><td>{e(str(d.get('status') or d.get('state','')))}</td>"
+               f"<td><div class='bar'><div style='width:{min(pct,100):.0f}%'></div></div> {pct:.0f}%</td></tr>")
+    g = s["gpu"] or {}; prim = g.get("primary") or {}
+    gpu = "".join(f"<tr><td>{e(x['pci_id'])}</td><td>{e(x['vendor'])} {e(x['family'])}</td><td>{e(x['compute'])}</td><td>{e(x.get('driver_pkg') or x['kernel_driver'])}</td><td>{e('; '.join(x['notes']))}</td></tr>" for x in g.get("gpus", []))
+    sdr = "".join(f"<tr><td>{e(x['vid'])}:{e(x['pid'])}</td><td>{e(x['device'])}</td><td>{e(x['soapy'])}</td></tr>" for x in (s["sdr"] or {}).get("sdrs", [])) or "<tr><td colspan=3>none detected</td></tr>"
+    b = s["books"]
+    books = (f"<p>Books app: <a href='http://{e(s['ip'])}:8420'>http://{e(s['ip'])}:8420</a> &nbsp; user <b>{e(b.get('BOOKS_USER','admin'))}</b> "
+             f"password <b><code>{e(b['BOOKS_PASSWORD'])}</code></b> (randomized at first boot; change it in the Books app)</p>") if b.get("BOOKS_PASSWORD") else "<p>Books app: password not set yet.</p>"
+    return f"""<!doctype html><html><head><meta charset=utf-8><meta http-equiv=refresh content=5><title>Nomad setup - {e(s['host'])}</title><style>{CSS}</style></head><body>
+<h1>Project Nomad &mdash; {e(s['host'])}</h1>
+<p>Command Center: <a href='http://{e(s['ip'])}:8080'>http://{e(s['ip'])}:8080</a> &nbsp;|&nbsp; Logs: <a href='http://{e(s['ip'])}:9999'>Dozzle :9999</a>
+ &nbsp;|&nbsp; Content: <b class='{'done' if s['content_done'] else 'downloading'}'>{'complete' if s['content_done'] else 'in progress'}</b>
+ &nbsp;|&nbsp; Internet: {'yes' if s['content'].get('online') else 'no'}</p>{books}
+<h2>Setup steps</h2><table><tr><th>step</th><th>state</th><th>detail</th><th>time</th></tr>{rows}</table>
+<h2>Content packs</h2><table><tr><th>pack</th><th>state</th><th>detail</th><th>attempts</th></tr>{packs}</table>
+<h2>Downloads (Command Center queue)</h2><table><tr><th>item</th><th>status</th><th>progress</th></tr>{dl or '<tr><td colspan=3>none active</td></tr>'}</table>
+<h2>Hardware</h2><p>AI compute: <b>{e(g.get('ollama',{}).get('variant','?'))}</b> {e((prim.get('vendor','') + ' ' + prim.get('family','')).strip())}, default model <b>{e(g.get('default_model','?'))}</b></p>
+<table><tr><th>PCI</th><th>GPU</th><th>compute</th><th>driver</th><th>notes</th></tr>{gpu}</table>
+<table><tr><th>USB</th><th>SDR</th><th>Soapy</th></tr>{sdr}</table>
+<h2>Log</h2><pre>{e(chr(10).join(s['log']))}</pre></body></html>"""
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        s = status()
+        if self.path.startswith("/status.json"):
+            body, ct = json.dumps(s, indent=1).encode(), "application/json"
+        else:
+            body, ct = page(s).encode(), "text/html; charset=utf-8"
+        self.send_response(200); self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a):
+        pass
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

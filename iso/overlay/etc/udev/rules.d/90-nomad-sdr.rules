@@ -1,0 +1,6 @@
+# Project Nomad: (re)run SDR detection when a known SDR is plugged in or removed.
+ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_VENDOR_ID}=="0bda|0ccd|185b|1d50|03eb|1df7|0403|0456|2500|3923|2cf0", RUN+="/usr/bin/systemctl --no-block restart nomad-sdr.service"
+# Plug-and-use permissions for SDRs not covered by vendor packages
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1df7", MODE="0666"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2500", MODE="0666"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0456", ATTR{idProduct}=="b67[23]", MODE="0666"

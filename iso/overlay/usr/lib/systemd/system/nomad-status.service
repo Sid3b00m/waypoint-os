@@ -1,0 +1,12 @@
+[Unit]
+Description=Nomad setup status page (:8099)
+After=network.target
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+ExecStart=/usr/lib/nomad/nomad-status-server
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

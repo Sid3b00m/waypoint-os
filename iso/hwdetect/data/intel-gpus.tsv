@@ -1,0 +1,32 @@
+# Intel GPU PCI device-id ranges -> generation, kernel driver, compute path.
+# vulkan=1 means Mesa ANV supports it well enough for Ollama's Vulkan backend (Gen9+); Gen7/7.5/8 -> CPU.
+# start	end	gen	kdrv	vulkan	notes
+0102	0126	Gen6	i915	0	Sandy Bridge HD 2000/3000 (2011)
+0152	016a	Gen7	i915	0	Ivy Bridge HD 2500/4000 (2012)
+0f30	0f33	Gen7	i915	0	Bay Trail HD Graphics (2013-14)
+0402	0d2e	Gen7.5	i915	0	Haswell HD 4x00/5x00/Iris (2013)
+1602	163e	Gen8	i915	0	Broadwell HD 5300-6300/Iris (2014-15)
+22b0	22b3	Gen8	i915	0	Cherry/Braswell
+1902	193d	Gen9	i915	1	Skylake HD 5x0/Iris (2015)
+0a84	0a84	Gen9	i915	1	Broxton/Apollo Lake
+5a84	5a85	Gen9	i915	1	Apollo Lake HD 500/505
+3184	3185	Gen9	i915	1	Gemini Lake UHD 600/605
+5902	593b	Gen9.5	i915	1	Kaby Lake HD/UHD 6x0 (2016-17)
+87c0	87ca	Gen9.5	i915	1	Amber Lake
+3e90	3ea9	Gen9.5	i915	1	Coffee Lake UHD 630 (2017-19)
+9b21	9bf6	Gen9.5	i915	1	Comet Lake UHD (2020)
+8a50	8a71	Gen11	i915	1	Ice Lake Iris Plus (2019)
+4e51	4e71	Gen11	i915	1	Jasper/Elkhart Lake
+9a40	9af8	Gen12	i915	1	Tiger Lake Iris Xe (2020)
+4c8a	4c9a	Gen12	i915	1	Rocket Lake UHD 730/750
+4905	4909	Gen12	i915	1	DG1 Iris Xe MAX / Server GPU SG1
+4680	46d4	Gen12	i915	1	Alder Lake UHD/Iris Xe, Alder Lake-N (2021-23)
+a720	a7ad	Gen12	i915	1	Raptor Lake UHD/Iris Xe (2022-24)
+5690	56bf	Xe-HPG	i915	1	Arc A-series Alchemist DG2 (A310-A770, Pro A40/A60)
+56c0	56c2	Xe-HPG	i915	1	Data Center GPU Flex 140/170 (ATS-M)
+7dd0	7dd5	Xe-LPG	i915	1	Arrow Lake-H Arc 130T/140T iGPU (2025)
+7d40	7d67	Xe-LPG	i915	1	Meteor Lake / Arrow Lake Arc iGPU (2023-24)
+0bd0	0bdb	Xe-HPC	xe	1	Data Center GPU Max 1100/1550 (Ponte Vecchio; xe/out-of-tree i915, limited)
+6420	64b0	Xe2	xe	1	Lunar Lake Arc 130V/140V (2024)
+e202	e212	Xe2	xe	1	Arc B-series Battlemage (B570/B580), Arc Pro B50/B60
+b080	b0b0	Xe3	xe	1	Panther Lake (2026)

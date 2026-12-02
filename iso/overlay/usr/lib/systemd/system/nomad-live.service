@@ -1,0 +1,18 @@
+[Unit]
+Description=Nomad live session: Calamares installer or automatic install
+After=systemd-user-sessions.service network.target casper.service
+Conflicts=getty@tty1.service
+ConditionKernelCommandLine=boot=casper
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/nomad/nomad-live-session
+StandardInput=tty-force
+StandardOutput=journal+console
+StandardError=journal+console
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=no
+
+[Install]
+WantedBy=multi-user.target

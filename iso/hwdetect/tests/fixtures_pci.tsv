@@ -1,0 +1,57 @@
+# Real PCI IDs across generations. vendor:device	class	label	expect_compute	expect_driver_pkg	expect_family/gfx	expect_extra
+10de:1180	0300	GeForce GTX 680 (Kepler GK104, 2012)	cpu	-	Kepler	warn:470
+10de:1023	0302	Tesla K40m (Kepler GK110B)	cpu	-	Kepler	warn:470
+10de:102d	0302	Tesla K80 (Kepler GK210)	cpu	-	Kepler	warn:470
+10de:1380	0300	GeForce GTX 750 Ti (Maxwell GM107)	cuda	nvidia-580	Maxwell	-
+10de:13c0	0300	GeForce GTX 980 (Maxwell GM204)	cuda	nvidia-580	Maxwell	-
+10de:17fd	0302	Tesla M40 24GB (Maxwell GM200)	cuda	nvidia-580	Maxwell	-
+10de:1b80	0300	GeForce GTX 1080 (Pascal GP104)	cuda	nvidia-580	Pascal	-
+10de:15f8	0302	Tesla P100 PCIe 16GB (Pascal GP100)	cuda	nvidia-580	Pascal	-
+10de:1b38	0302	Tesla P40 (Pascal GP102)	cuda	nvidia-580	Pascal	-
+10de:1db4	0302	Tesla V100 PCIe 16GB (Volta GV100)	cuda	nvidia-580	Volta	-
+10de:1d81	0300	Titan V (Volta)	cuda	nvidia-580	Volta	-
+10de:1e07	0300	GeForce RTX 2080 Ti (Turing TU102)	cuda	nvidia-580-open	Turing	-
+10de:1eb8	0302	Tesla T4 (Turing TU104)	cuda	nvidia-580-open	Turing	-
+10de:21c4	0300	GeForce GTX 1660 SUPER (Turing TU116)	cuda	nvidia-580-open	Turing	-
+10de:20b0	0302	A100 SXM4 40GB (Ampere GA100)	cuda	nvidia-580-open	Ampere	-
+10de:20f1	0302	A100 PCIe 40GB (Ampere GA100)	cuda	nvidia-580-open	Ampere	-
+10de:2204	0300	GeForce RTX 3090 (Ampere GA102)	cuda	nvidia-580-open	Ampere	-
+10de:2236	0302	A10 (Ampere GA102)	cuda	nvidia-580-open	Ampere	-
+10de:2235	0302	A40 (Ampere GA102)	cuda	nvidia-580-open	Ampere	-
+10de:2330	0302	H100 SXM5 80GB (Hopper)	cuda	nvidia-580-open	Hopper	-
+10de:2331	0302	H100 PCIe (Hopper)	cuda	nvidia-580-open	Hopper	-
+10de:27b8	0302	L4 (Ada AD104)	cuda	nvidia-580-open	Ada	-
+10de:26b5	0302	L40 (Ada AD102)	cuda	nvidia-580-open	Ada	-
+10de:2684	0300	GeForce RTX 4090 (Ada AD102)	cuda	nvidia-580-open	Ada	-
+10de:2b85	0300	GeForce RTX 5090 (Blackwell GB202)	cuda	nvidia-580-open	Blackwell	-
+10de:2901	0302	B200 (Blackwell GB100)	cuda	nvidia-580-open	Blackwell	-
+1002:6798	0300	Radeon HD 7970 (GCN1 Tahiti)	vulkan	-	gfx600	param:amdgpu.si_support=1
+1002:67b0	0300	Radeon R9 290X (GCN2 Hawaii)	vulkan	-	gfx701	param:amdgpu.cik_support=1
+1002:67df	0300	Radeon RX 480/580 (GCN4 Polaris 10)	vulkan	-	gfx803	-
+1002:687f	0300	Radeon RX Vega 64 (GCN5 Vega 10)	vulkan	-	gfx900	-
+1002:66af	0300	Radeon VII (Vega 20)	vulkan	-	gfx906	-
+1002:66a1	0380	Instinct MI50 (Vega 20)	vulkan	-	gfx906	-
+1002:738c	0380	Instinct MI100 (CDNA1)	rocm	-	gfx908	-
+1002:740f	0380	Instinct MI210 (CDNA2)	rocm	-	gfx90a	-
+1002:74a1	0380	Instinct MI300X (CDNA3)	rocm	-	gfx942	-
+1002:731f	0300	Radeon RX 5700 XT (RDNA1 Navi 10)	vulkan	-	gfx1010	-
+1002:73bf	0300	Radeon RX 6800 XT (RDNA2 Navi 21)	rocm	-	gfx1030	hsa:none
+1002:73df	0300	Radeon RX 6700 XT (RDNA2 Navi 22)	rocm	-	gfx1031	hsa:10.3.0
+1002:73ff	0300	Radeon RX 6600 (RDNA2 Navi 23)	rocm	-	gfx1032	hsa:10.3.0
+1002:744c	0300	Radeon RX 7900 XTX (RDNA3 Navi 31)	rocm	-	gfx1100	hsa:none
+1002:7480	0300	Radeon RX 7600 (RDNA3 Navi 33)	rocm	-	gfx1102	hsa:none
+1002:15bf	0300	Radeon 780M iGPU (Phoenix)	rocm	-	gfx1103	hsa:11.0.0
+1002:1586	0300	Radeon 8060S (Strix Halo)	rocm	-	gfx1151	hsa:none
+1002:7550	0300	Radeon RX 9070 XT (RDNA4 Navi 48)	rocm	-	gfx1201	hsa:none
+1002:1638	0300	Radeon Vega 8 iGPU (Cezanne)	vulkan	-	gfx90c	-
+8086:0166	0300	HD Graphics 4000 (Ivy Bridge)	cpu	-	Gen7	-
+8086:0412	0300	HD Graphics 4600 (Haswell)	cpu	-	Gen7.5	-
+8086:1916	0300	HD Graphics 520 (Skylake)	vulkan	-	Gen9	-
+8086:3e92	0300	UHD Graphics 630 (Coffee Lake)	vulkan	-	Gen9.5	-
+8086:9a49	0300	Iris Xe (Tiger Lake)	vulkan	-	Gen12	-
+8086:46a6	0300	Iris Xe (Alder Lake-P)	vulkan	-	Gen12	-
+8086:56a0	0300	Arc A770 (Alchemist DG2)	vulkan	-	Xe-HPG	-
+8086:56c0	0380	Data Center GPU Flex 170	vulkan	-	Xe-HPG	-
+8086:7d55	0300	Arc iGPU (Meteor Lake)	vulkan	-	Xe-LPG	-
+8086:e20b	0300	Arc B580 (Battlemage)	vulkan	-	Xe2	-
+8086:0bd5	0380	Data Center GPU Max 1550 (Ponte Vecchio)	vulkan	-	Xe-HPC	param:xe.force_probe=0bd5

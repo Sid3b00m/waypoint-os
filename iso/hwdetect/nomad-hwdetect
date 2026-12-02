@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""nomad-hwdetect gpu|sdr [--lspci FILE] [--sysroot DIR] [--write] [--json]
+Writes /var/lib/nomad/hw/{gpu,sdr}.json and (gpu --write) the env file the stack/apply scripts read."""
+import argparse, json, os, sys, hashlib
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import nomad_hw as hw
+
+STATE = os.environ.get("NOMAD_STATE", "/var/lib/nomad/hw")
+CONF = os.environ.get("NOMAD_ETC", "/etc/nomad")
+
+def meminfo_gb(sysroot):
+    try:
+        for l in open(os.path.join(sysroot, "proc/meminfo")):
+            if l.startswith("MemTotal:"):
+                return int(l.split()[1]) / 1048576
+    except OSError:
+        pass
+    return 8.0
+
+def amd_vram_gb(sysroot):
+    best = 0
+    base = os.path.join(sysroot, "sys/class/drm")
+    for c in os.listdir(base) if os.path.isdir(base) else []:
+        f = os.path.join(base, c, "device/mem_info_vram_total")
+        try:
+            best = max(best, int(open(f).read()) / 2**30)
+        except (OSError, ValueError):
+            pass
+    return best or None
+
+def nvidia_vram_gb():
+    try:
+        import subprocess
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=20).stdout
+        vals = [int(x) for x in out.split() if x.isdigit()]
+        return max(vals) / 1024 if vals else None
+    except Exception:
+        return None
+
+def branches():
+    b = {"legacy": "580", "open": "580", "newest": "615"}
+    f = "/usr/share/nomad/build.env"
+    if os.path.exists(f):
+        for l in open(f):
+            for k, key in (("NVIDIA_BRANCH_LEGACY", "legacy"), ("NVIDIA_BRANCH_OPEN", "open"), ("NVIDIA_BRANCH_ONLINE_NEWEST", "newest")):
+                if l.startswith(k + "="):
+                    b[key] = l.split("=", 1)[1].split("#")[0].strip().strip('"')
+    return b
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("what", choices=["gpu", "sdr"])
+    ap.add_argument("--lspci"); ap.add_argument("--sysroot", default="/")
+    ap.add_argument("--ram-gb", type=float); ap.add_argument("--vram-gb", type=float)
+    ap.add_argument("--write", action="store_true"); ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    if a.what == "gpu":
+        devs = hw.parse_lspci_nn(open(a.lspci).read()) if a.lspci else hw.scan_sysfs(a.sysroot)
+        vram = a.vram_gb or nvidia_vram_gb() or amd_vram_gb(a.sysroot)
+        res = hw.detect(devs, hw.kfd_gfx_targets(a.sysroot), a.ram_gb or meminfo_gb(a.sysroot), vram, branches())
+        res["vram_gb"] = round(vram, 1) if vram else None
+        res["fingerprint"] = hashlib.sha256(json.dumps([g["pci_id"] + g["slot"] for g in res["gpus"]]).encode()).hexdigest()[:16]
+    else:
+        res = hw.detect_sdr(hw.scan_usb(a.sysroot))
+    if a.write:
+        os.makedirs(STATE, exist_ok=True)
+        tmp = os.path.join(STATE, f".{a.what}.json.tmp")
+        json.dump(res, open(tmp, "w"), indent=2); os.replace(tmp, os.path.join(STATE, f"{a.what}.json"))
+        if a.what == "gpu":
+            os.makedirs(CONF, exist_ok=True)
+            o = res["ollama"]
+            with open(os.path.join(CONF, "gpu.env.tmp"), "w") as fh:
+                fh.write("# written by nomad-hwdetect at every boot - do not edit (override in /etc/nomad/nomad.conf)\n")
+                fh.write(f"NOMAD_GPU_MARKER={res['admin_gpu_marker']}\nNOMAD_AMD_GFX={res['amd_gfx'] or ''}\n")
+                fh.write(f"NOMAD_NVIDIA_DRIVER={res['nvidia_driver'] or ''}\nNOMAD_OLLAMA_VARIANT={o['variant']}\n")
+                fh.write(f"NOMAD_OLLAMA_IMAGE={o['image']}\nNOMAD_OLLAMA_ENV=\"{' '.join(o['env'])}\"\n")
+                fh.write(f"NOMAD_OLLAMA_DEVICES=\"{' '.join(o['devices'])}\"\nNOMAD_DEFAULT_MODEL={res['default_model']}\n")
+                fh.write(f"NOMAD_KERNEL_PARAMS=\"{' '.join(res['kernel_params'])}\"\nNOMAD_GPU_FINGERPRINT={res['fingerprint']}\n")
+            os.replace(os.path.join(CONF, "gpu.env.tmp"), os.path.join(CONF, "gpu.env"))
+    if a.json or not a.write:
+        print(json.dumps(res, indent=2))
+    else:
+        if a.what == "gpu":
+            p = res["primary"]
+            print(f"gpu: primary={p['vendor']+' '+p['family'] if p else 'none'} compute={res['ollama']['variant']} "
+                  f"nvidia_driver={res['nvidia_driver']} model={res['default_model']} gpus={len(res['gpus'])}")
+            for w in res["warnings"]:
+                print("warning:", w)
+        else:
+            print(f"sdr: {res['count']} device(s) {', '.join(s['device'] for s in res['sdrs']) or ''}")
+
+if __name__ == "__main__":
+    main()

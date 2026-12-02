@@ -1,0 +1,26 @@
+# Baofeng / Kenwood-K1 HT + Digirig Mobile with the Digirig "Baofeng/Kenwood K1" cable.
+# Digirig Mobile = CM108-class USB audio codec + CP2102 USB-serial; PTT on the serial RTS line.
+# No COS line on HTs -> audio-level squelch.
+hardware_notes: >-
+  Same radio menu settings as baofeng-aioc.yaml. Digirig's serial port is usually /dev/ttyUSB0;
+  use /dev/serial/by-id/... in production so it survives replugging.
+audio:
+  input_device: "USB Audio"      # Digirig shows up as a generic "USB Audio Device"/"USB PnP Sound Device"
+  output_device: "USB Audio"
+  rate: 48000
+  rx_gain: 1.0
+  tx_gain: 0.25
+ptt:
+  method: serial_rts
+  serial_port: /dev/ttyUSB0
+  pre_key_s: 0.45
+  tail_s: 0.25
+squelch:
+  source: audio
+  open_threshold_db: -38
+  close_threshold_db: -45
+  attack_ms: 80
+  hang_ms: 900
+  trim_tail_ms: 300
+tx:
+  max_tx_s: 45

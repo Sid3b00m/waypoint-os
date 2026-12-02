@@ -1,0 +1,22 @@
+# Tigertronics SignaLink USB (or similar audio-keyed interfaces). The SignaLink keys PTT itself when
+# it sees TX audio (its "DLY" knob sets the hang). So no keying line here - but it needs a short
+# lead-in so the first word isn't clipped, and its DLY should be short (~9 o'clock) for voice.
+audio:
+  input_device: "USB Audio CODEC"
+  output_device: "USB Audio CODEC"
+  rate: 48000
+  tx_gain: 0.35
+ptt:
+  method: vox
+  pre_key_s: 0.0
+  vox_lead_s: 0.4
+  vox_lead_tone_hz: 0      # SignaLink keys on any audio; a low tone (e.g. 100 Hz) keys it more reliably than silence
+  tail_s: 0.3
+squelch:
+  source: audio
+  open_threshold_db: -38
+  close_threshold_db: -45
+  hang_ms: 900
+  trim_tail_ms: 300
+tx:
+  max_tx_s: 45

@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Project Nomad first-boot content: online download through the Command Center API, or USB import.
+
+  nomad-content run           process the manifest (exit 0 = all selected packs done, 75 = retry later)
+  nomad-content usb-import    import a NOMAD-DATA drive now
+  nomad-content books-password   randomize the Books app default admin password (idempotent)
+State: /var/lib/nomad/content-state.json (read by the status page). Logs: /var/log/nomad/nomad.log
+"""
+import glob, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.request, urllib.error
+import yaml
+
+API = "http://127.0.0.1:" + os.environ.get("NOMAD_PORT", "8080")
+STORAGE = "/opt/project-nomad/storage"
+STATE_F = "/var/lib/nomad/content-state.json"
+DONE_F = "/var/lib/nomad/content.done"
+MANIFEST = "/usr/share/nomad/content-manifest.yaml"
+USB_MNT = "/media/nomad-data"
+
+def conf():
+    c = {"NOMAD_CONTENT_PACKS": "default", "NOMAD_WIKIPEDIA": "top-mini", "NOMAD_MODEL": "auto",
+         "NOMAD_USB_LABEL": "NOMAD-DATA", "NOMAD_OFFLINE": "0"}
+    for f in ("/etc/nomad/nomad.conf", "/etc/nomad/gpu.env"):
+        if os.path.exists(f):
+            for l in open(f):
+                m = re.match(r'^([A-Z_]+)=(.*)$', l.strip())
+                if m:
+                    c[m.group(1)] = m.group(2).split(" #")[0].strip().strip('"')
+    return c
+C = conf()
+
+def log(msg):
+    line = time.strftime("[%Y-%m-%d %H:%M:%S] content: ") + msg
+    print(line, flush=True)
+    os.makedirs("/var/log/nomad", exist_ok=True)
+    with open("/var/log/nomad/nomad.log", "a") as fh:
+        fh.write(line + "\n")
+
+def load_state():
+    try:
+        return json.load(open(STATE_F))
+    except Exception:
+        return {"packs": {}, "usb": {}}
+
+def save_state(st):
+    st["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    tmp = STATE_F + ".tmp"; json.dump(st, open(tmp, "w"), indent=1); os.replace(tmp, STATE_F)
+
+def setp(st, pid, state, detail="", **kw):
+    p = st["packs"].setdefault(pid, {"attempts": 0})
+    p.update(state=state, detail=detail, time=time.strftime("%H:%M:%S"), **kw)
+    save_state(st); log(f"{pid}: {state} {detail}")
+
+def api(method, path, body=None, timeout=30):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(API + path, data=data, method=method, headers={"Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw[:1] in (b"{", b"[") else raw.decode(errors="replace"))
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")[:300]
+    except Exception as e:
+        return 0, str(e)
+
+def sh(*cmd, check=False):
+    return subprocess.run(cmd, capture_output=True, text=True, check=check)
+
+def running(container):
+    return sh("docker", "inspect", "-f", "{{.State.Running}}", container).stdout.strip() == "true"
+
+def online():
+    if C.get("NOMAD_OFFLINE") == "1":
+        return False
+    for u in ("https://registry-1.docker.io/v2/", "http://connectivity-check.ubuntu.com/"):
+        try:
+            urllib.request.urlopen(u, timeout=8)
+            return True
+        except urllib.error.HTTPError:
+            return True          # got an HTTP answer -> we are online
+        except Exception:
+            pass
+    return False
+
+def admin_ready(wait=600):
+    t = time.time()
+    while time.time() - t < wait:
+        if api("GET", "/api/health", timeout=5)[0] == 200:
+            return True
+        time.sleep(5)
+    return False
+
+def ensure_service(name, image=None, wait=1800):
+    if running(name):
+        return True
+    code, body = api("POST", "/api/system/services/install", {"service_name": name}, timeout=120)
+    log(f"install {name}: HTTP {code} {str(body)[:160]}")
+    t = time.time()
+    while time.time() - t < wait:
+        if running(name):
+            return True
+        time.sleep(10)
+    return False
+
+# ------------------------------------------------------------------ Books password
+def _verify(pwhash, pw):
+    try:
+        method, salt, h = pwhash.split("$", 2)
+        if method.startswith("pbkdf2:"):
+            _, algo, it = method.split(":")
+            return hashlib.pbkdf2_hmac(algo, pw.encode(), salt.encode(), int(it)).hex() == h
+        if method.startswith("scrypt:"):
+            _, n, r, p = method.split(":")
+            n, r, p = int(n), int(r), int(p)
+            return hashlib.scrypt(pw.encode(), salt=salt.encode(), n=n, r=r, p=p, maxmem=132 * n * r * p, dklen=64).hex() == h
+    except Exception:
+        pass
+    return False
+
+def books_password():
+    db = f"{STORAGE}/calibreweb/config/app.db"
+    cred_f = "/etc/nomad/credentials.env"
+    for _ in range(60):
+        if os.path.exists(db):
+            break
+        time.sleep(5)
+    if not os.path.exists(db):
+        log("books-password: app.db not there yet"); return False
+    con = sqlite3.connect(db, timeout=30)
+    row = con.execute("select id, password from user where name='admin'").fetchone()
+    if not row:
+        con.close(); return True
+    if not _verify(row[1], "admin123"):
+        con.close(); log("books-password: admin password already changed - leaving it"); return True
+    pw = secrets.token_urlsafe(12)
+    salt = secrets.token_hex(8)
+    new = f"pbkdf2:sha256:600000${salt}${hashlib.pbkdf2_hmac('sha256', pw.encode(), salt.encode(), 600000).hex()}"
+    con.close()
+    sh("docker", "stop", "nomad_calibreweb")
+    con = sqlite3.connect(db, timeout=30)
+    con.execute("update user set password=? where id=?", (new, row[0])); con.commit(); con.close()
+    sh("docker", "start", "nomad_calibreweb")
+    old = open(cred_f).read() if os.path.exists(cred_f) else ""
+    old = "".join(l for l in old.splitlines(True) if not l.startswith("BOOKS_"))
+    fd = os.open(cred_f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, (old + f"BOOKS_URL_PORT=8420\nBOOKS_USER=admin\nBOOKS_PASSWORD={pw}\n").encode()); os.close(fd)
+    log("books-password: default admin/admin123 replaced with a random password (see status page or /etc/nomad/credentials.env)")
+    return True
+
+# ------------------------------------------------------------------ USB import
+def find_usb():
+    dev = f"/dev/disk/by-label/{C['NOMAD_USB_LABEL']}"
+    if not os.path.exists(dev):
+        return None
+    if not os.path.ismount(USB_MNT):
+        os.makedirs(USB_MNT, exist_ok=True)
+        r = sh("mount", "-o", "ro", dev, USB_MNT)
+        if r.returncode:
+            log(f"usb: mount failed {r.stderr.strip()}"); return None
+    return USB_MNT
+
+def usb_import(st):
+    root = find_usb()
+    if not root:
+        return False
+    man = yaml.safe_load(open(MANIFEST))
+    log(f"usb: importing from {root}")
+    did = []
+    for src, dst in man["usb"]["layout"].items():
+        s = os.path.join(root, src)
+        if not os.path.isdir(s):
+            continue
+        if dst == "@docker-load":
+            for t in sorted(glob.glob(s + "/*.tar")):
+                r = sh("docker", "load", "-q", "-i", t); log(f"usb: docker load {os.path.basename(t)} rc={r.returncode}")
+            did.append("images"); continue
+        d = os.path.join(STORAGE, dst); os.makedirs(d, exist_ok=True)
+        r = sh("rsync", "-a", "--partial", "--ignore-existing", "--chown=1000:1000", s + "/", d + "/")
+        log(f"usb: {src}/ -> {d} rc={r.returncode}"); did.append(src)
+    if glob.glob(root + "/nomad-survival-library-*.tar") or glob.glob(root + "/*/nomad-survival-library-*.tar"):
+        sh("systemctl", "--no-block", "restart", "nomad-library-firstboot.service"); did.append("survival-library-pack")
+    if "zim" in did and running("nomad_kiwix_server"):
+        api("POST", "/api/system/services/affect", {"service_name": "nomad_kiwix_server", "action": "restart"})
+    st["usb"] = {"label": C["NOMAD_USB_LABEL"], "imported": did, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+    save_state(st)
+    return True
+
+# ------------------------------------------------------------------ packs
+def selected(man):
+    want = C["NOMAD_CONTENT_PACKS"].replace(",", " ").split()
+    return [p for p in man["packs"] if ("default" in want and p.get("default")) or p["id"] in want]
+
+def do_pack(p, st, net):
+    pid, kind = p["id"], p["kind"]
+    cur = st["packs"].get(pid, {})
+    if cur.get("state") == "done":
+        return True
+    st["packs"].setdefault(pid, {"attempts": 0})["attempts"] = cur.get("attempts", 0) + 1
+    if kind == "wikipedia":
+        opt = C["NOMAD_WIKIPEDIA"]
+        if opt == "none":
+            setp(st, pid, "done", "skipped (NOMAD_WIKIPEDIA=none)"); return True
+        code, body = api("GET", "/api/zim/wikipedia")
+        sel = body.get("currentSelection") if isinstance(body, dict) else None
+        if sel and sel.get("optionId") == opt and sel.get("status") == "installed":
+            setp(st, pid, "done", f"{opt} installed"); return True
+        if not net:
+            setp(st, pid, "waiting", "offline - waiting for internet or NOMAD-DATA/zim"); return False
+        if not ensure_service(p["service"]):
+            setp(st, pid, "retry", "Kiwix not running yet"); return False
+        if not sel or sel.get("optionId") != opt or sel.get("status") == "failed":
+            code, body = api("POST", "/api/zim/wikipedia/select", {"optionId": opt}, timeout=120)
+            log(f"wikipedia select {opt}: HTTP {code} {str(body)[:160]}")
+        setp(st, pid, "downloading", f"{opt} queued in the Command Center download manager (resumable)"); return False
+    if kind == "service":
+        if not running(p["service"]):
+            if not net and sh("docker", "image", "inspect", p.get("image", "")).returncode != 0:
+                setp(st, pid, "waiting", "offline - image needs internet or NOMAD-DATA/images"); return False
+            if not ensure_service(p["service"], p.get("image")):
+                setp(st, pid, "retry", "service not running yet"); return False
+        if p.get("post") == "books-password" and not books_password():
+            setp(st, pid, "retry", "waiting for Books database"); return False
+        setp(st, pid, "done", f"{p['service']} running"); return True
+    if kind == "unit":
+        if os.path.exists(p["done_marker"]):
+            setp(st, pid, "done", "imported into Books"); return True
+        if os.path.exists("/etc/nomad/disable-survival-library"):
+            setp(st, pid, "done", "disabled"); return True
+        active = sh("systemctl", "is-active", p["unit"]).stdout.strip()
+        if active not in ("active", "activating"):
+            sh("systemctl", "--no-block", "start", p["unit"])
+        setp(st, pid, "downloading" if net else "waiting", f"{p['unit']} ({active}); log: journalctl -u {p['unit']}"); return False
+    if kind == "ollama":
+        model = C["NOMAD_MODEL"]
+        if model == "none":
+            setp(st, pid, "done", "skipped (NOMAD_MODEL=none)"); return True
+        if model == "auto":
+            model = C.get("NOMAD_DEFAULT_MODEL") or "llama3.2:1b"
+        if running(p["service"]):
+            code, body = api("GET", "/api/ollama/installed-models")
+            names = [m.get("name", "") for m in body] if isinstance(body, list) else []
+            if any(n == model or n == model + ":latest" or n.split(":")[0] == model for n in names):
+                setp(st, pid, "done", f"{model} ready ({C.get('NOMAD_OLLAMA_VARIANT', 'cpu')})", model=model); return True
+        if not net:
+            setp(st, pid, "waiting", f"offline - {model} needs internet or NOMAD-DATA/ollama", model=model); return False
+        if not ensure_service(p["service"]):
+            setp(st, pid, "retry", "Ollama not running yet (image download in progress?)"); return False
+        if C.get("NOMAD_OLLAMA_VARIANT") == "vulkan":
+            log("note: Vulkan GPU path chosen; the admin's Ollama installer only wires CUDA/ROCm - running on CPU until nomad-ollama-vulkan is applied")
+        if not cur.get("model_queued") == model:
+            code, body = api("POST", "/api/ollama/models", {"model": model}, timeout=60)
+            log(f"queue model {model}: HTTP {code} {str(body)[:160]}")
+            st["packs"][pid]["model_queued"] = model
+        setp(st, pid, "downloading", f"{model} queued", model=model); return False
+    if kind == "api":
+        if not net:
+            setp(st, pid, "waiting", "offline"); return False
+        code, body = api(p["method"], p["path"], {}, timeout=120)
+        setp(st, pid, "done" if code in (200, 201, 202) else "retry", f"HTTP {code}"); return code in (200, 201, 202)
+    setp(st, pid, "failed", f"unknown kind {kind}"); return False
+
+def refresh_downloads(st):
+    code, body = api("GET", "/api/downloads/jobs")
+    if code == 200:
+        st["downloads"] = body if isinstance(body, list) else body.get("jobs", body) if isinstance(body, dict) else []
+        save_state(st)
+
+def run():
+    st = load_state()
+    if not admin_ready():
+        log("Command Center not healthy yet"); return 75
+    usb_import(st)
+    net = online()
+    st["online"] = net; save_state(st)
+    man = yaml.safe_load(open(MANIFEST))
+    ok = True
+    for p in selected(man):
+        try:
+            ok = do_pack(p, st, net) and ok
+        except Exception as e:
+            setp(st, p["id"], "retry", f"error: {e}"); ok = False
+    refresh_downloads(st)
+    if ok:
+        open(DONE_F, "w").write(time.strftime("%F %T\n")); log("all selected content packs done")
+        return 0
+    return 75
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
+    if cmd == "run":
+        sys.exit(run())
+    if cmd == "usb-import":
+        sys.exit(0 if usb_import(load_state()) else 1)
+    if cmd == "books-password":
+        sys.exit(0 if books_password() else 1)
+    if cmd == "downloads":
+        st = load_state(); refresh_downloads(st); print(json.dumps(st.get("downloads"), indent=1)); sys.exit(0)
+    print(__doc__); sys.exit(2)

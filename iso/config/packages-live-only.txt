@@ -1,0 +1,1 @@
+casper calamares calamares-data libcalamares3.3 libcalamaresui3.3 openbox xterm xinit xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev

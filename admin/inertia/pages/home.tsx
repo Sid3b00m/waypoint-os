@@ -1,5 +1,6 @@
 import {
   IconBolt,
+  IconBooks,
   IconBox,
   IconHelp,
   IconMapRoute,
@@ -51,6 +52,19 @@ const DRUG_REFERENCE_ITEM = {
   icon: <IconPill size={48} />,
   installed: true,
   displayOrder: 5,
+  poweredBy: null,
+}
+
+// "Add Your Books": always shown so users can drop in their own PDFs/e-books even before the
+// Books app (Calibre-Web-Automated) is installed; uploads wait in storage/books-inbox.
+const LIBRARY_UPLOAD_ITEM = {
+  label: 'Add Your Books',
+  to: '/library',
+  target: '',
+  description: 'Upload PDFs and e-books you own into your offline Library',
+  icon: <IconBooks size={48} />,
+  installed: true,
+  displayOrder: 6,
   poweredBy: null,
 }
 
@@ -209,6 +223,7 @@ export default function Home(props: {
 
   // Add Maps as a Core Capability
   items.push(MAPS_ITEM)
+  items.push(LIBRARY_UPLOAD_ITEM)
 
   // Add the offline medical-reference tiles only once the FDA drug dataset is
   // installed (or installing) via the curated Medicine tier. Both tiles read the

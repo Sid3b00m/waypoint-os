@@ -1,0 +1,11 @@
+[Unit]
+Description=Nomad SDR detection / OpenWebRX auto-start (boot + USB hotplug)
+After=docker.service nomad-stack.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-sdr
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target

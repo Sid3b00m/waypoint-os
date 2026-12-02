@@ -1,0 +1,16 @@
+[Unit]
+Description=Radio AI gateway (ham / business-band voice AI) - OPTIONAL, disabled by default
+Documentation=file:///opt/radio-ai-gateway/README.md
+After=network-online.target nomad-stack.service sound.target
+Wants=network-online.target
+ConditionPathExists=/etc/radio-ai-gateway/config.yaml
+
+[Service]
+WorkingDirectory=/opt/radio-ai-gateway
+ExecStart=/opt/radio-ai-gateway/.venv/bin/radio-ai-gateway run --config /etc/radio-ai-gateway/config.yaml
+Restart=on-failure
+RestartSec=10
+SupplementaryGroups=audio dialout plugdev
+
+[Install]
+WantedBy=multi-user.target

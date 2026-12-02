@@ -1,0 +1,9 @@
+# /etc/udev/rules.d/90-radio-ai.rules  - let the 'plugdev' group key PTT via CM108 HID GPIO
+# and give stable names to common interfaces. Reload: sudo udevadm control --reload && replug.
+# C-Media CM108/CM119 family (Digirig audio side, DMK URI, RA-35, DIY fobs)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0d8c", MODE="0660", GROUP="plugdev"
+# AIOC (All-In-One-Cable)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="7388", MODE="0660", GROUP="plugdev"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="7388", SYMLINK+="aioc", GROUP="dialout"
+# Digirig serial (CP2102)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="digirig", GROUP="dialout"

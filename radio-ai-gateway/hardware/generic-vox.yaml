@@ -1,0 +1,26 @@
+# Fallback: any radio, any sound card, radio's own VOX does the keying (no PTT wiring at all).
+# Works with a $10 USB sound card + a K1 audio cable, or even acoustic coupling for a quick test.
+# Downsides: VOX clips the first syllable (we send a lead-in tone to open it) and holds TX for the
+# radio's VOX delay after we stop. Use real PTT (AIOC/Digirig/CM108) for anything permanent.
+hardware_notes: >-
+  Radio: VOX ON at a mid level (Baofeng menu 4 VOX = 3-5), SAVE OFF, TOT 60 s.
+  Make sure room noise / fans can't trigger VOX.
+audio:
+  input_device: null       # default system device
+  output_device: null
+  rate: 48000
+  tx_gain: 0.3
+ptt:
+  method: vox
+  pre_key_s: 0.0
+  vox_lead_s: 0.5
+  vox_lead_tone_hz: 1000   # short low-level tone opens VOX before speech starts
+  tail_s: 0.0
+squelch:
+  source: audio
+  open_threshold_db: -38
+  close_threshold_db: -45
+  hang_ms: 1000
+  trim_tail_ms: 300
+tx:
+  max_tx_s: 45

@@ -1,0 +1,86 @@
+# Extra coverage fixture: consumer + workstation + datacenter GPUs 2011-2026. vendor:device	class	label	expect_compute
+10de:1087	0300	GeForce GTX 560 Ti 448 (Fermi GF110, 2011)	cpu
+10de:104a	0300	GeForce GT 610 (Fermi GF119, 2012)	cpu
+10de:0fc6	0300	GeForce GTX 650 (Kepler GK107, 2012)	cpu
+10de:118f	0302	Tesla K10 (Kepler GK104, 2012)	cpu
+10de:1021	0302	Tesla K20Xm (Kepler GK110, 2013)	cpu
+10de:11b4	0300	Quadro K4200 (Kepler, 2014)	cpu
+10de:1287	0300	GeForce GT 730 (Kepler GK208, 2014)	cpu
+10de:13f2	0300	Tesla M60 (Maxwell GM204, 2015)	cuda
+10de:1430	0300	Quadro M2000 (Maxwell GM206, 2016)	cuda
+10de:1c82	0300	GeForce GTX 1050 Ti (Pascal GP107, 2016)	cuda
+10de:1bb3	0302	Tesla P4 (Pascal GP104, 2016)	cuda
+10de:1bb1	0300	Quadro P4000 (Pascal, 2017)	cuda
+10de:1d10	0302	GeForce MX150 (Pascal GP108, 2017)	cuda
+10de:1db6	0302	Tesla V100 PCIe 32GB (Volta, 2018)	cuda
+10de:1f82	0300	GeForce GTX 1650 (Turing TU117, 2019)	cuda
+10de:1e30	0300	Quadro RTX 6000/8000 (Turing, 2018)	cuda
+10de:2503	0300	GeForce RTX 3060 (Ampere GA106, 2021)	cuda
+10de:2230	0300	RTX A6000 (Ampere, 2020)	cuda
+10de:20b7	0302	A30 (Ampere GA100, 2021)	cuda
+10de:25b6	0302	A16 / A2 (Ampere GA107, 2021)	cuda
+10de:2335	0302	H200 (Hopper, 2024)	cuda
+10de:2342	0302	GH200 (Hopper, 2023)	cuda
+10de:26b1	0300	RTX 6000 Ada (2022)	cuda
+10de:26b9	0302	L40S (Ada, 2023)	cuda
+10de:2882	0300	GeForce RTX 4060 (Ada AD107, 2023)	cuda
+10de:2c02	0300	GeForce RTX 5080 (Blackwell GB203, 2025)	cuda
+10de:2d04	0300	GeForce RTX 5060 Ti (Blackwell GB206, 2025)	cuda
+10de:2bb1	0300	RTX PRO 6000 Blackwell (2025)	cuda
+10de:3182	0302	future NVIDIA datacenter id (2026, not in tables)	cuda
+1002:6779	0300	Radeon HD 6450/7450 (TeraScale 2 Caicos, 2011)	cpu
+1002:6758	0300	Radeon HD 6670 (TeraScale 2 Turks, 2011)	cpu
+1002:9900	0300	Radeon HD 7660G (TeraScale 3 Trinity APU, 2012)	cpu
+1002:990b	0300	Radeon HD 8650G (TeraScale 3 Richland APU, 2013)	cpu
+1002:6818	0300	Radeon HD 7870 (GCN1 Pitcairn, 2012)	vulkan
+1002:6611	0300	Radeon R7 240 (GCN1 Oland, 2013)	vulkan
+1002:665c	0300	Radeon HD 7790 (GCN2 Bonaire, 2013)	vulkan
+1002:1313	0300	Radeon R7 (Kaveri APU, 2014)	vulkan
+1002:6939	0300	Radeon R9 285/380 (GCN3 Tonga, 2014)	vulkan
+1002:7300	0300	Radeon R9 Fury X (GCN3 Fiji, 2015)	vulkan
+1002:9874	0300	Radeon R5/R7 (Carrizo APU, 2015)	vulkan
+1002:699f	0300	Radeon RX 550 (Polaris 12, 2017)	vulkan
+1002:67ef	0300	Radeon RX 460/560 (Polaris 11, 2016)	vulkan
+1002:6863	0300	Radeon Vega Frontier Edition (2017)	vulkan
+1002:66a3	0380	Radeon Pro VII / MI60 (Vega 20, 2020)	vulkan
+1002:15dd	0300	Radeon Vega 8/11 (Raven Ridge APU, 2018)	vulkan
+1002:7340	0300	Radeon RX 5500 XT (RDNA1 Navi 14, 2019)	vulkan
+1002:743f	0300	Radeon RX 6400/6500 XT (RDNA2 Navi 24, 2022)	rocm
+1002:1681	0300	Radeon 680M (Rembrandt APU, 2022)	rocm
+1002:164e	0300	Radeon iGPU (Raphael, 2022)	rocm
+1002:163f	0300	Steam Deck (Van Gogh, 2022)	rocm
+1002:7448	0300	Radeon Pro W7900 (RDNA3 Navi 31, 2023)	rocm
+1002:747e	0300	Radeon RX 7700/7800 XT (RDNA3 Navi 32, 2023)	rocm
+1002:150e	0300	Radeon 890M (Strix Point, 2024)	rocm
+1002:7590	0300	Radeon RX 9060 XT (RDNA4 Navi 44, 2025)	rocm
+1002:7408	0380	Instinct MI250X (CDNA2, 2021)	rocm
+1002:74a5	0380	Instinct MI325X (CDNA3, 2024)	rocm
+1002:75a0	0380	Instinct MI350X (CDNA4, 2025)	rocm
+8086:0116	0300	HD Graphics 3000 (Sandy Bridge Gen6, 2011)	cpu
+8086:0102	0300	HD Graphics 2000 (Sandy Bridge Gen6, 2011)	cpu
+8086:0f31	0300	HD Graphics (Bay Trail Gen7, 2013)	cpu
+8086:1616	0300	HD Graphics 5500 (Broadwell Gen8, 2015)	cpu
+8086:22b0	0300	HD Graphics 400 (Braswell, 2015)	cpu
+8086:5917	0300	UHD Graphics 620 (Kaby Lake R, 2017)	vulkan
+8086:3185	0300	UHD Graphics 600 (Gemini Lake, 2017)	vulkan
+8086:9bc5	0300	UHD Graphics 630 (Comet Lake, 2020)	vulkan
+8086:8a52	0300	Iris Plus G7 (Ice Lake, 2019)	vulkan
+8086:4c8a	0300	UHD Graphics 750 (Rocket Lake, 2021)	vulkan
+8086:4905	0300	Iris Xe MAX (DG1, 2020)	vulkan
+8086:46d1	0300	UHD Graphics (Alder Lake-N N100, 2023)	vulkan
+8086:a780	0300	UHD Graphics 770 (Raptor Lake-S, 2022)	vulkan
+8086:a7a0	0300	Iris Xe (Raptor Lake-P, 2023)	vulkan
+8086:a720	0300	UHD Graphics (Raptor Lake-P, 2023)	vulkan
+8086:56a5	0300	Arc A380 (Alchemist DG2, 2022)	vulkan
+8086:56c1	0380	Data Center GPU Flex 140 (2022)	vulkan
+8086:7d45	0300	Arc iGPU (Meteor Lake-U, 2023)	vulkan
+8086:7dd5	0300	Arc 140T/130T iGPU (Arrow Lake-H, 2025)	vulkan
+8086:7d67	0300	Arrow Lake-S iGPU (2024)	vulkan
+8086:64a0	0300	Arc 140V (Lunar Lake, 2024)	vulkan
+8086:e20c	0300	Arc B570 (Battlemage, 2025)	vulkan
+8086:e211	0300	Arc Pro B60 (Battlemage, 2025)	vulkan
+8086:b080	0300	Arc B390 iGPU (Panther Lake, 2026)	vulkan
+8086:0bd6	0380	Data Center GPU Max 1100 (2023)	vulkan
+1234:1111	0300	QEMU std VGA	cpu
+1af4:1050	0300	virtio-gpu	cpu
+1a03:2000	0300	ASPEED BMC (server boards)	cpu

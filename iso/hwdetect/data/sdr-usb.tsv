@@ -1,0 +1,30 @@
+# USB vendor:product -> SDR. soapy = SoapySDR driver key. online_only=1 -> needs a proprietary/online install.
+# vid	pid	device	soapy	online_only	notes
+0bda	2832	RTL-SDR (RTL2832U generic)	rtlsdr	0	blacklist dvb_usb_rtl28xxu
+0bda	2838	RTL-SDR (RTL2832U, RTL-SDR Blog v3/v4, NooElec)	rtlsdr	0	blacklist dvb_usb_rtl28xxu
+0ccd	00a9	RTL-SDR (Terratec Cinergy T Stick Black)	rtlsdr	0
+0ccd	00b3	RTL-SDR (Terratec NOXON DAB)	rtlsdr	0
+185b	0620	RTL-SDR (Compro Videomate U620F)	rtlsdr	0
+1d50	604b	HackRF Jawbreaker	hackrf	0
+1d50	6089	HackRF One / PortaPack	hackrf	0
+1d50	cc15	RAD1O (HackRF compatible)	hackrf	0
+1d50	60a1	Airspy R2 / Mini	airspy	0
+03eb	800c	Airspy HF+ / HF+ Discovery	airspyhf	0
+1df7	2500	SDRplay RSP1	sdrplay	1	SDRplay API v3 is proprietary; installed online from sdrplay.com
+1df7	3000	SDRplay RSP1A	sdrplay	1
+1df7	3010	SDRplay RSP2/2pro	sdrplay	1
+1df7	3020	SDRplay RSPduo	sdrplay	1
+1df7	3030	SDRplay RSPdx/RSPdx-R2	sdrplay	1
+1df7	3050	SDRplay RSP1B	sdrplay	1
+1df7	3060	SDRplay RSPdx-R2	sdrplay	1
+1d50	6108	LimeSDR USB	lime	0
+0403	601f	LimeSDR Mini	lime	0
+0456	b673	ADALM-Pluto (PlutoSDR)	plutosdr	0	via libiio (USB network gadget)
+0456	b672	ADALM-Pluto (DFU)	plutosdr	0
+2500	0020	Ettus USRP B200/B210	uhd	0	FPGA images: uhd_images_downloader (online) or NOMAD-DATA/uhd-images
+2500	0021	Ettus USRP B200mini/B205mini	uhd	0
+2500	0022	Ettus USRP B200mini-i	uhd	0
+3923	7813	NI USRP-2900	uhd	0
+3923	7814	NI USRP-2901	uhd	0
+2cf0	5246	Nuand bladeRF (x40/x115)	bladerf	0	FPGA image loaded by libbladeRF (bladeRF-cli) or from NOMAD-DATA
+2cf0	5250	Nuand bladeRF 2.0 micro (xA4/xA9)	bladerf	0

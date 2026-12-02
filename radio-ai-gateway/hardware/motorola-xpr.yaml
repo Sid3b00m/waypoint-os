@@ -1,0 +1,30 @@
+# OPTIONAL: Motorola XPR 5550e (MOTOTRBO mobile) via the 26-pin rear accessory connector.
+# Pin functions per Motorola Table 3-1 "Rear Accessory Connector Pin Functions" (MOTOTRBO mobile
+# installation guide, 6816814H01): pin 14 Rx Audio (fixed level ~330 mVrms @ 1 kHz deviation,
+# independent of volume), pin 11 Tx Audio / rear mic in (80 mVrms nominal for 60% deviation),
+# pin 12 audio ground, pin 17 GP5-1 PTT (pull to ground to key), pin 21 GP5-3 programmable
+# (CPS: Channel Activity / "Busy" = COS), pins 16/18 ground.
+# VERIFY against your radio's Motorola accessory connector documentation and CPS settings first.
+hardware_notes: >-
+  CPS: program GP5-3 (pin 21) as a channel-activity output and GP5-1 (pin 17) as External Mic PTT;
+  set Rx audio flat or de-emphasized; route the rear mic when PTT is from the rear.
+  Interface: CM108 fob or Digirig; pin 14 -> sound card line/mic in through a ~10:1 pad if needed;
+  sound card out -> pad (~20-30 dB) -> pin 11; PTT via NPN/opto to ground on pin 17; pin 21 ->
+  opto -> CM108 GPIO input or serial CTS.
+audio:
+  input_device: "USB Audio"
+  output_device: "USB Audio"
+  rate: 48000
+  tx_gain: 0.2
+ptt:
+  method: serial_rts
+  serial_port: /dev/ttyUSB0
+  pre_key_s: 0.3           # digital channels add vocoder latency; raise to ~0.5 s on DMR
+  tail_s: 0.3
+squelch:
+  source: serial_cts       # pin 21 channel-activity via opto -> CTS (or audio as fallback)
+  invert: false
+  hang_ms: 300
+  trim_tail_ms: 100
+tx:
+  max_tx_s: 55             # keep under the TOT programmed in CPS (default 60 s)

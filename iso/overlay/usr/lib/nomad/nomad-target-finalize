@@ -1,0 +1,35 @@
+#!/bin/bash
+# Runs INSIDE the freshly installed target (Calamares shellprocess or nomad-autoinstall).
+# Turns the copied live filesystem into the installed appliance. Idempotent.
+set -e
+export DEBIAN_FRONTEND=noninteractive
+echo "[finalize] removing live-session/installer packages"
+LIVE=$(tr -s ' \n' ' ' < /usr/share/nomad/packages-live-only.txt)
+installed=""; for p in $LIVE; do dpkg -s "$p" >/dev/null 2>&1 && installed="$installed $p"; done
+[[ -n $installed ]] && apt-get -y -q purge $installed >/dev/null
+apt-get -y -q autoremove --purge >/dev/null || true
+rm -rf /etc/calamares /usr/share/nomad/live /etc/systemd/system/getty@tty1.service.d/autologin.conf
+echo "[finalize] enabling Nomad services"
+systemctl disable nomad-live.service 2>/dev/null || true
+systemctl enable nomad-identity.service nomad-hwdetect.service nomad-gpu-online.service nomad-stack.service \
+  nomad-content.service nomad-content.timer nomad-status.service nomad-sdr.service \
+  nomad-library-firstboot.service docker.service containerd.service ssh.service NetworkManager.service avahi-daemon.service >/dev/null 2>&1 || true
+systemctl set-default multi-user.target >/dev/null
+: > /etc/machine-id; rm -f /etc/ssh/ssh_host_* /etc/nomad/secrets.env
+cat > /etc/default/grub.d/50-nomad.cfg <<'G'
+GRUB_DISTRIBUTOR="Project Nomad (Ubuntu 26.04)"
+GRUB_TIMEOUT=3
+GRUB_TIMEOUT_STYLE=menu
+GRUB_CMDLINE_LINUX_DEFAULT="quiet"
+GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200n8"
+GRUB_TERMINAL="console serial"
+GRUB_SERIAL_COMMAND="serial --unit=0 --speed=115200"
+G
+# boot-loader meta packages for future grub updates (from the ISO pool; best effort)
+if [[ -d /sys/firmware/efi ]]; then meta="grub-efi-amd64 grub-efi-amd64-signed shim-signed"; else meta="grub-pc"; fi
+echo "grub-pc grub-pc/install_devices_empty boolean true" | debconf-set-selections
+apt-get -y -q --no-install-recommends -o Dir::Etc::SourceList=/usr/share/nomad/pool.list -o Dir::Etc::SourceParts=/nonexistent \
+   install $meta >/dev/null 2>&1 || echo "[finalize] note: grub meta package not installed (bootloader still installed)"
+update-initramfs -u -k all >/dev/null 2>&1
+date -Is > /etc/nomad/installed
+echo "[finalize] done"

@@ -1,0 +1,8 @@
+[Unit]
+Description=Nomad: import content from a NOMAD-DATA USB drive
+After=nomad-stack.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-content usb-import
+ExecStartPost=-/bin/systemctl --no-block start nomad-content.service

@@ -14,6 +14,7 @@ import DrugReferenceController from '#controllers/drug_reference_controller'
 import DownloadsController from '#controllers/downloads_controller'
 import EasySetupController from '#controllers/easy_setup_controller'
 import HomeController from '#controllers/home_controller'
+import LibraryController from '#controllers/library_controller'
 import MapsController from '#controllers/maps_controller'
 import NomadMdController from '#controllers/nomad_md_controller'
 import OllamaController from '#controllers/ollama_controller'
@@ -101,6 +102,19 @@ router.on('/about').renderInertia('about')
 router.get('/chat', [ChatsController, 'inertia'])
 router.get('/maps', [MapsController, 'index'])
 router.get('/supply-depot', [SupplyDepotController, 'index'])
+router.get('/library', [LibraryController, 'index'])
+router
+  .group(() => {
+    documented(router.get('/status', [LibraryController, 'getStatus']), {
+      summary: 'Library status: Books app install state, pending inbox files, bundled content packs',
+      tags: ['library'],
+    })
+    documented(router.post('/upload', [LibraryController, 'upload']), {
+      summary: 'Upload user-owned e-books (PDF, EPUB, MOBI, CBZ, TXT, DOCX, ...) to the library inbox',
+      tags: ['library'],
+    })
+  })
+  .prefix('/api/library')
 router.on('/knowledge-base').redirectToPath('/chat?knowledge_base=true') // redirect for legacy knowledge-base links
 
 router.get('/easy-setup', [EasySetupController, 'index'])

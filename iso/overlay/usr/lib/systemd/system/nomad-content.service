@@ -1,0 +1,17 @@
+[Unit]
+Description=Nomad first-boot content (Wikipedia, Books, survival library, AI model) - online or NOMAD-DATA USB
+After=nomad-stack.service network-online.target
+Wants=network-online.target
+Requires=nomad-stack.service
+ConditionPathExists=!/var/lib/nomad/content.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-content run
+# 75 = not finished yet (offline / downloads still running): the timer re-runs us
+SuccessExitStatus=75
+TimeoutStartSec=2h
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

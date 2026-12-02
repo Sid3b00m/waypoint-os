@@ -1,0 +1,29 @@
+# systemd unit. Install:
+#   sudo useradd -r -m -d /opt/radio-ai-gateway -G audio,dialout,plugdev radioai
+#   sudo cp -r radio-ai-gateway/* /opt/radio-ai-gateway/ && cd /opt/radio-ai-gateway
+#   sudo -u radioai python3 -m venv .venv && sudo -u radioai .venv/bin/pip install -e .
+#   sudo -u radioai tools/download_models.sh
+#   sudo cp deploy/radio-ai-gateway.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now radio-ai-gateway && journalctl -u radio-ai-gateway -f
+[Unit]
+Description=Radio AI gateway (AI assistant over two-way radio)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radioai
+Group=radioai
+SupplementaryGroups=audio dialout plugdev gpio
+WorkingDirectory=/opt/radio-ai-gateway
+ExecStart=/opt/radio-ai-gateway/.venv/bin/radio-ai-gateway run -c /opt/radio-ai-gateway/config.yaml
+# Make sure PTT is released if the process dies: the PTT backend unkeys on exit, and serial
+# RTS/DTR drop when the port closes. Never use Restart=always with a VOX setup that could latch.
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGINT
+TimeoutStopSec=15
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

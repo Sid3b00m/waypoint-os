@@ -1,0 +1,48 @@
+# Project Nomad first-boot content manifest. Nothing here is on the ISO: each pack is fetched online
+# at first boot (through the Command Center's own resumable download queue where it has one) or
+# imported from a USB drive labelled NOMAD-DATA. Edit NOMAD_CONTENT_PACKS in /etc/nomad/nomad.conf
+# to pick packs ("default" = every pack with default: true).
+version: 1
+usb:
+  label: NOMAD-DATA
+  layout:            # folder on the USB drive -> destination under /opt/project-nomad/storage
+    zim: zim
+    books: books-inbox          # your own PDFs/EPUBs/etc: imported by the Books app, then removed from the inbox
+    library: library            # unpacked survival library tree
+    ollama: ollama/models       # an Ollama models dir (blobs/ + manifests/)
+    maps: maps/pmtiles
+    images: "@docker-load"      # *.tar container images (ollama, calibre-web-automated, openwebrx...)
+packs:
+  - id: wikipedia
+    title: Wikipedia (English)
+    kind: wikipedia
+    option: "${NOMAD_WIKIPEDIA}"          # top-mini ~330 MB by default
+    service: nomad_kiwix_server
+    default: true
+  - id: books-app
+    title: Books app (Calibre-Web-Automated) + random admin password
+    kind: service
+    service: nomad_calibreweb
+    image: docker.io/crocodilestick/calibre-web-automated:v4.0.8
+    post: books-password
+    default: true
+  - id: survival-library
+    title: "Free Survival Library - Essentials tier (130 books, ~565 MB; full = 245 books / 2.5 GB via NOMAD_LIBRARY_TIER=full in /etc/nomad/library.env)"
+    kind: unit
+    unit: nomad-library-firstboot.service
+    done_marker: /var/lib/nomad/survival-library.done
+    manifest: /opt/project-nomad/collections/survival-library.json
+    usb_pack_glob: nomad-survival-library-*.tar
+    default: true
+  - id: ai-model
+    title: AI assistant (Ollama) + default model sized to VRAM/RAM
+    kind: ollama
+    service: nomad_ollama
+    model: "${NOMAD_MODEL}"               # auto -> from nomad-hwdetect (llama3.2:1b .. qwen3:14b)
+    default: true
+  - id: maps-basemap
+    title: World base map (Command Center maps)
+    kind: api
+    method: POST
+    path: /api/maps/download-base-assets
+    default: false

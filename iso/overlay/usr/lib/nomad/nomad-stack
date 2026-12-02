@@ -1,0 +1,65 @@
+#!/bin/bash
+# Bring up the Nomad management stack. Every boot; idempotent.
+#  - first time: generate secrets, render compose.yml, docker-load preloaded images
+#  - never deletes MySQL data (an orphaned data dir is moved aside, not removed)
+NOMAD_TAG=stack; source /usr/lib/nomad/common.sh
+set -eo pipefail
+step stack running "preparing"
+mkdir -p "$NOMAD_DIR" "$NOMAD_STORAGE/logs" /etc/nomad
+SECRETS=/etc/nomad/secrets.env
+COMPOSE=$NOMAD_DIR/compose.yml
+rnd(){ tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$1"; }
+
+if [[ ! -s $SECRETS ]]; then
+  umask 077
+  { echo "APP_KEY=$(rnd 48)"; echo "MYSQL_ROOT_PASSWORD=$(rnd 32)"; echo "MYSQL_PASSWORD=$(rnd 32)"; } > "$SECRETS.tmp"
+  mv "$SECRETS.tmp" "$SECRETS"; umask 022
+  nlog "generated new app/database secrets"
+  if [[ -d $NOMAD_DIR/mysql && -n "$(ls -A "$NOMAD_DIR/mysql" 2>/dev/null)" ]]; then
+    mv "$NOMAD_DIR/mysql" "$NOMAD_DIR/mysql.orphaned-$(date +%Y%m%d%H%M%S)"
+    nlog "existing MySQL data had unknown passwords; moved aside (not deleted)"
+  fi
+  rm -f "$COMPOSE"
+fi
+source "$SECRETS"
+URL="http://$(host_ip):$NOMAD_PORT"; [[ $URL == "http://:$NOMAD_PORT" ]] && URL="http://localhost:$NOMAD_PORT"
+if [[ ! -s $COMPOSE ]]; then
+  sed -e "s|@APP_KEY@|$APP_KEY|" -e "s|@URL@|$URL|" -e "s|@DB_PASSWORD@|$MYSQL_PASSWORD|" \
+      -e "s|@MYSQL_ROOT_PASSWORD@|$MYSQL_ROOT_PASSWORD|" -e "s|@MYSQL_PASSWORD@|$MYSQL_PASSWORD|" \
+      "$NOMAD_SHARE/compose.template.yml" > "$COMPOSE.tmp"
+  chmod 600 "$COMPOSE.tmp"; mv "$COMPOSE.tmp" "$COMPOSE"; nlog "wrote $COMPOSE"
+elif ! grep -q -- "- URL=$URL\$" "$COMPOSE"; then
+  sed -i "s|- URL=http://[^ ]*|- URL=$URL|" "$COMPOSE"; nlog "URL updated to $URL"
+fi
+for s in start_nomad.sh stop_nomad.sh update_nomad.sh; do [[ -e $NOMAD_DIR/$s ]] || install -m755 "$NOMAD_SHARE/$s" "$NOMAD_DIR/$s"; done
+mkdir -p "$NOMAD_DIR/collections"; cp -n "$NOMAD_SHARE"/collections/*.json "$NOMAD_DIR/collections/" 2>/dev/null || true
+
+# docker load anything preloaded that the daemon doesn't have yet (USB images/ too)
+step stack running "loading container images"
+while read -r name ref _; do
+  [[ -z $name || $name == \#* ]] && continue
+  if ! docker image inspect "$ref" >/dev/null 2>&1; then
+    nlog "docker load $name ($ref)"; docker load -q -i "$NOMAD_SHARE/images/$name.tar" | tee -a "$NOMAD_LOG/nomad.log"
+  fi
+done < "$NOMAD_SHARE/images/images.lock"
+
+step stack running "starting containers"
+docker compose -p project-nomad -f "$COMPOSE" up -d --remove-orphans 2>&1 | tee -a "$NOMAD_LOG/nomad.log"
+for i in $(seq 1 120); do
+  curl -fsS -m 5 "http://127.0.0.1:$NOMAD_PORT/api/health" >/dev/null 2>&1 && break; sleep 5
+done
+if curl -fsS -m 5 "http://127.0.0.1:$NOMAD_PORT/api/health" >/dev/null 2>&1; then
+  # A power cut / reboot during an app install leaves services.installation_status='installing' in MySQL,
+  # and the Command Center then refuses that app forever ("installation is already in progress").
+  # Nothing can be installing right after a boot, so reset stale flags (also covered by tests/qemu-autoinstall.sh).
+  if docker exec -e MYSQL_PWD="$MYSQL_PASSWORD" nomad_mysql mysql -unomad_user nomad -N -e \
+       "UPDATE services SET installation_status='idle' WHERE installation_status='installing'; SELECT ROW_COUNT();" \
+       > /run/nomad-stale-installs 2>&1; then
+    n=$(tail -1 /run/nomad-stale-installs); [[ $n =~ ^[1-9] ]] && nlog "reset $n stale app install flag(s) left by an interrupted boot" || true
+  else
+    nlog "warning: could not reset stale install flags: $(tail -1 /run/nomad-stale-installs)"
+  fi
+  step stack done "Command Center at $URL"; nlog "Command Center healthy at $URL"
+else
+  step stack failed "admin not healthy after 10 min - see docker logs nomad_admin"; exit 1
+fi

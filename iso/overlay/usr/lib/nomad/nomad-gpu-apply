@@ -1,0 +1,80 @@
+#!/bin/bash
+# Detect GPUs and make them usable: kernel params, NVIDIA driver (offline pool first, online fallback),
+# NVIDIA Container Toolkit, markers for the Nomad admin. Runs every boot (fast no-op when unchanged).
+# Usage: nomad-gpu-apply [--online]
+NOMAD_TAG=gpu; source /usr/lib/nomad/common.sh
+set -o pipefail
+HW=/usr/lib/nomad/hwdetect/nomad-hwdetect
+ONLINE=0; [[ ${1:-} == --online ]] && ONLINE=1
+step gpu running "detecting"
+$HW gpu --write | tee -a "$NOMAD_LOG/nomad.log"
+source /etc/nomad/gpu.env
+[[ $NOMAD_GPU_OVERRIDE != auto && -n $NOMAD_GPU_OVERRIDE ]] && { NOMAD_OLLAMA_VARIANT=$NOMAD_GPU_OVERRIDE; nlog "override: $NOMAD_GPU_OVERRIDE"; }
+REBOOT=0
+
+# --- kernel parameters (AMD GCN1/2 -> amdgpu, Intel PVC force_probe) --------------------------
+if [[ -n $NOMAD_KERNEL_PARAMS ]]; then
+  want="GRUB_CMDLINE_LINUX_DEFAULT=\"\$GRUB_CMDLINE_LINUX_DEFAULT $NOMAD_KERNEL_PARAMS\""
+  if [[ "$(cat /etc/default/grub.d/90-nomad-gpu.cfg 2>/dev/null)" != "$want" ]]; then
+    echo "$want" > /etc/default/grub.d/90-nomad-gpu.cfg
+    : > /etc/modprobe.d/nomad-gpu.conf
+    for p in $NOMAD_KERNEL_PARAMS; do m=${p%%.*}; kv=${p#*.}; echo "options $m $kv" >> /etc/modprobe.d/nomad-gpu.conf; done
+    update-initramfs -u >/dev/null 2>&1; update-grub >/dev/null 2>&1; REBOOT=1
+    nlog "kernel params set: $NOMAD_KERNEL_PARAMS"
+  fi
+fi
+
+# --- NVIDIA ------------------------------------------------------------------------------------
+apt_pool(){  # install from the ISO's offline pool only
+  apt-get -q -o Dir::Etc::SourceList=/usr/share/nomad/pool.list -o Dir::Etc::SourceParts=/nonexistent \
+     -o APT::Get::List-Cleanup=0 update >/dev/null 2>&1 &&
+  DEBIAN_FRONTEND=noninteractive apt-get -y -q --no-install-recommends -o Dir::Etc::SourceList=/usr/share/nomad/pool.list \
+     -o Dir::Etc::SourceParts=/nonexistent install "$@"
+}
+apt_online(){ apt-get -q update >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get -y -q --no-install-recommends install "$@"; }
+if [[ -n $NOMAD_NVIDIA_DRIVER ]]; then
+  br=${NOMAD_NVIDIA_DRIVER#nvidia-}          # 580 | 580-open | 615-open
+  base=${br%-open}
+  pkgs=(nvidia-headless-no-dkms-$br nvidia-utils-$base linux-modules-nvidia-$br-$(uname -r) nvidia-container-toolkit)
+  if ! dpkg -s "nvidia-headless-no-dkms-$br" >/dev/null 2>&1 || ! dpkg -s "linux-modules-nvidia-$br-$(uname -r)" >/dev/null 2>&1; then
+    # a different branch/flavour installed (GPU swapped)? remove it first
+    for old in $(dpkg-query -W -f '${Package}\n' 'nvidia-headless-no-dkms-*' 2>/dev/null | grep -v "^nvidia-headless-no-dkms-$br$"); do
+      nlog "removing old $old"; apt-get -y -q purge "$old" 'linux-modules-nvidia-*' >/dev/null 2>&1 || true; done
+    step gpu running "installing $NOMAD_NVIDIA_DRIVER"
+    if apt_pool "${pkgs[@]}" >>"$NOMAD_LOG/gpu-apt.log" 2>&1; then nlog "installed ${pkgs[*]} from ISO pool"
+    elif { [[ $ONLINE == 1 ]] || online; } && apt_online "${pkgs[@]}" >>"$NOMAD_LOG/gpu-apt.log" 2>&1; then nlog "installed ${pkgs[*]} online"
+    else
+      nlog "NVIDIA driver $NOMAD_NVIDIA_DRIVER not available offline; will retry when online"
+      touch /run/nomad/gpu-needs-online; step gpu pending "needs internet for $NOMAD_NVIDIA_DRIVER"
+    fi
+    printf 'blacklist nouveau\noptions nouveau modeset=0\n' > /etc/modprobe.d/nomad-blacklist-nouveau.conf
+  fi
+  if dpkg -s "nvidia-headless-no-dkms-$br" >/dev/null 2>&1; then
+    if lsmod | grep -q '^nouveau'; then update-initramfs -u >/dev/null 2>&1; REBOOT=1; nlog "nouveau loaded; reboot needed"
+    else modprobe nvidia 2>/dev/null; modprobe nvidia_uvm 2>/dev/null; nvidia-modprobe -u -c=0 2>/dev/null || true; fi
+    if command -v nvidia-ctk >/dev/null && ! grep -q '"nvidia"' /etc/docker/daemon.json 2>/dev/null; then
+      nvidia-ctk runtime configure --runtime=docker >/dev/null && nlog "NVIDIA runtime registered with Docker"
+      systemctl is-active -q docker && systemctl restart docker
+    fi
+    nvidia-smi -L 2>/dev/null | tee -a "$NOMAD_LOG/nomad.log" || true
+    $HW gpu --write >/dev/null 2>&1; source /etc/nomad/gpu.env   # refresh VRAM-based model choice
+  fi
+fi
+
+# --- markers for the Nomad admin (it picks the Ollama image from these) --------------------------
+mkdir -p "$NOMAD_STORAGE"
+case $NOMAD_OLLAMA_VARIANT in
+  cuda) echo nvidia > "$NOMAD_STORAGE/.nomad-gpu-type"; rm -f "$NOMAD_STORAGE/.nomad-amd-gfx";;
+  rocm) echo amd > "$NOMAD_STORAGE/.nomad-gpu-type"; echo "$NOMAD_AMD_GFX" > "$NOMAD_STORAGE/.nomad-amd-gfx";;
+  *)    rm -f "$NOMAD_STORAGE/.nomad-gpu-type" "$NOMAD_STORAGE/.nomad-amd-gfx";;
+esac
+
+# --- one guarded reboot per hardware fingerprint --------------------------------------------------
+if [[ $REBOOT == 1 ]]; then
+  flag=$NOMAD_STATE/rebooted-for-$NOMAD_GPU_FINGERPRINT
+  if [[ ! -e $flag && ${NOMAD_AUTO_REBOOT:-1} == 1 ]]; then
+    touch "$flag"; step gpu rebooting "driver change needs a reboot"; nlog "rebooting to load GPU driver"
+    systemctl --no-block reboot; exit 0
+  fi
+fi
+step gpu done "variant=$NOMAD_OLLAMA_VARIANT driver=${NOMAD_NVIDIA_DRIVER:-in-kernel} model=$NOMAD_DEFAULT_MODEL"

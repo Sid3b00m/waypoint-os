@@ -1,0 +1,21 @@
+# Base system (installed system = live system minus config/packages-live-only.txt)
+systemd-sysv systemd-resolved systemd-timesyncd udev dbus kmod sudo locales tzdata console-setup keyboard-configuration
+apt-utils netplan.io initramfs-tools zstd xz-utils
+# Kernel pinned to KERNEL_ABI (no linux-image-generic: it drags in ~650 MB of every firmware split)
+linux-image-@KERNEL_ABI@ linux-modules-@KERNEL_ABI@ intel-microcode amd64-microcode
+# Firmware: GPU + common NIC/Wi-Fi only (Qualcomm SoC, Mellanox switch, Prestera, nouveau GSP left out)
+linux-firmware-amd-graphics linux-firmware-amd-misc linux-firmware-intel-graphics linux-firmware-intel-misc
+linux-firmware-intel-wireless linux-firmware-misc linux-firmware-realtek linux-firmware-mediatek
+linux-firmware-broadcom-wireless linux-firmware-marvell-wireless linux-firmware-qlogic
+# Boot loaders for BIOS + UEFI (Secure Boot via shim)
+grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed grub2-common efibootmgr mokutil os-prober
+# Networking / admin
+network-manager wpasupplicant iw wireless-regdb openssh-server avahi-daemon libnss-mdns ca-certificates curl wget gnupg
+jq python3 python3-yaml pciutils usbutils lshw rsync parted gdisk dosfstools e2fsprogs xfsprogs exfatprogs ntfs-3g squashfs-tools
+less nano vim-tiny htop lsof iproute2 iputils-ping bind9-dnsutils bash-completion cloud-guest-utils
+# Docker CE (pinned) from download.docker.com
+docker-ce=@DOCKER_VERSION@ docker-ce-cli=@DOCKER_VERSION@ containerd.io=@CONTAINERD_VERSION@ docker-compose-plugin=@COMPOSE_VERSION@
+# SDR stack (SoapySDR + vendor tools; SDRplay API is proprietary -> online only)
+rtl-sdr hackrf airspy airspyhf soapysdr-tools soapysdr-module-all limesuite libiio-utils uhd-host
+# Live session + Calamares installer (removed from the installed system)
+casper calamares xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev xinit openbox xterm fonts-dejavu-core x11-xserver-utils

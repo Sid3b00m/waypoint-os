@@ -1,0 +1,23 @@
+# Any CM108/CM119 USB sound card interface that keys PTT on a CM108 GPIO pin
+# (DMK URI, RA-35/RA-40, Masters Communications RIM, many DIY "CM108 mod" fobs, AIOC in HID mode).
+# Mobiles with a data/accessory port (Yaesu, Icom, Kenwood 6-pin mini-DIN) usually expose COS/squelch;
+# wire it to a CM108 GPIO input or use audio squelch.
+audio:
+  input_device: "USB Audio"
+  output_device: "USB Audio"
+  rate: 48000
+  tx_gain: 0.4
+ptt:
+  method: cm108
+  cm108_device: auto       # or /dev/hidraw0; needs a udev rule for access (see deploy/90-radio-ai.rules)
+  cm108_gpio: 3            # GPIO3 is the common PTT pin on CM108 interfaces
+  pre_key_s: 0.3
+  tail_s: 0.2
+squelch:
+  source: audio            # set to cm108 if COS is wired to a CM108 input (experimental)
+  open_threshold_db: -38
+  close_threshold_db: -45
+  hang_ms: 700
+  trim_tail_ms: 200
+tx:
+  max_tx_s: 60

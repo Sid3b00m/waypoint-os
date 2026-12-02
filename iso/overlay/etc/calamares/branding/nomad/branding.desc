@@ -1,0 +1,32 @@
+---
+componentName: nomad
+welcomeStyleCalamares: true
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 900px,620px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+    productName:         "Project Nomad"
+    shortProductName:    "Nomad"
+    version:             "0.1.0-test2"
+    shortVersion:        "0.1"
+    versionedName:       "Project Nomad 0.1 (Ubuntu 26.04 base)"
+    shortVersionedName:  "Nomad 0.1"
+    bootloaderEntryName: "ubuntu"
+    productUrl:          "https://github.com/Crosstalk-Solutions/project-nomad"
+    supportUrl:          "https://github.com/Crosstalk-Solutions/project-nomad/issues"
+    releaseNotesUrl:     ""
+    donateUrl:           ""
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "logo.png"
+slideshow:               "show.qml"
+slideshowAPI: 2
+style:
+   SidebarBackground:        "#0f1412"
+   SidebarText:              "#e6efe9"
+   SidebarTextCurrent:       "#9fd8a8"
+   SidebarBackgroundCurrent: "#1f2a24"

@@ -1,0 +1,72 @@
+# radio-ai-gateway main config. Copy to config.yaml and edit.
+# Load order: built-in defaults <- profile <- hardware preset <- this file <- --set overrides.
+
+profile: profiles/ham.yaml            # profiles/ham.yaml (FCC Part 97) | profiles/business.yaml (FCC Part 90)
+hardware: hardware/baofeng-aioc.yaml  # baofeng-aioc | baofeng-digirig | cm108-generic | signalink |
+                                      # generic-vox | rpi-gpio | motorola-xpr
+
+station:
+  callsign: N0CALL                    # ham: your call sign. business: the call sign on the FCC license
+  control_operator: N0CALL            # ham: licensed operator responsible for the station
+  assistant_name: "Nomad radio assistant"
+  # company_name: "Acme Logistics"    # business profile
+  # greeting: "{company_name} radio assistant on."
+
+regulatory:
+  frequency:
+    mhz: null                         # e.g. 146.520 (ham) or 462.1250 (business, must be on the license)
+    # licensed_mhz: [451.1250, 456.1250]   # business: every frequency on your license
+
+dtmf:
+  pin: ""                             # e.g. "4821" -> send 4821*11 to turn AI on. Recommended.
+  codes:
+    "*11": ai_on
+    "*10": ai_off
+    "*99": kill                       # inhibit TX until *98 or restart (control operator)
+    "*98": unkill
+    "*0": help
+    "*2": status
+    "*3": id
+
+ai:
+  start_enabled: false                # AI is OFF at startup; turn on by DTMF
+  idle_timeout_min: 15
+
+llm:
+  provider: ollama                    # ollama | openai (any OpenAI-compatible server) | mock
+  endpoints:                          # tried in order
+    - url: http://127.0.0.1:11434      # Ollama on this box (Waypoint OS: nomad_ollama)
+      model: llama3.2:3b              # small + fast; qwen3.5:9b etc. also fine if the GPU allows
+    - url: http://ai-box.local:11434    # optional second Ollama on your LAN
+      model: llama3.2:3b
+  # - url: http://ai-box.local:8000  # example OpenAI-compatible (vLLM / llama.cpp server / LM Studio)
+  #   model: qwen3
+  #   provider: openai
+  timeout_s: 45
+  max_tokens: 160
+  temperature: 0.4
+  history_turns: 3
+  think: false                        # disable "thinking" on qwen3-style models (faster, no <think> text)
+
+stt:
+  model: base.en                      # tiny.en on a Pi 4; small.en on a PC with headroom
+  device: cpu
+  compute_type: int8
+
+tts:
+  engine: piper
+  voice: models/piper/en_US-lessac-medium.onnx
+
+reply:
+  max_words: 60
+  max_sentences: 4
+
+tx:
+  max_tx_s: 45                        # keep below the radio's time-out timer
+  courtesy_tone: beep                 # beep | two-tone | none
+  busy_check_ms: 600
+  busy_wait_max_s: 15
+
+logging:
+  level: INFO
+  transcript: logs/transcript.jsonl

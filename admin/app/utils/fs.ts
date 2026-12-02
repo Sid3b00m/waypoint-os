@@ -7,6 +7,13 @@ import { LSBlockDevice, NomadDiskInfoRaw } from '../../types/system.js'
 export const ZIM_STORAGE_PATH = '/storage/zim'
 export const KIWIX_LIBRARY_XML_PATH = '/storage/zim/kiwix-library.xml'
 export const BOOKS_STORAGE_PATH = '/storage/books'
+// Watched drop folder for the Books app (Calibre-Web-Automated ingest). Files are removed after import.
+export const BOOKS_INBOX_STORAGE_PATH = '/storage/books-inbox'
+// Uploads from the "Add Your Books" page are written here first, then atomically renamed into the
+// inbox (same filesystem), so the ingest watcher never sees a half-written file.
+export const BOOKS_INBOX_STAGING_STORAGE_PATH = '/storage/books-inbox-staging'
+// Downloaded content packs (e.g. the free survival library), mounted read-only into the Books app.
+export const LIBRARY_PACKS_STORAGE_PATH = '/storage/library'
 // Shared media root (Jellyfin reads it as /media; File Browser shows it as "media"). Per-type
 // subfolders are pre-created on Jellyfin install — see _runPreinstallActions__Jellyfin.
 export const MEDIA_STORAGE_PATH = '/storage/media'

@@ -1,0 +1,13 @@
+[Unit]
+Description=Nomad: install GPU driver from the internet when the offline pool could not
+After=network-online.target nomad-hwdetect.service docker.service
+Wants=network-online.target
+ConditionPathExists=/run/nomad/gpu-needs-online
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-gpu-apply --online
+TimeoutStartSec=45min
+
+[Install]
+WantedBy=multi-user.target
