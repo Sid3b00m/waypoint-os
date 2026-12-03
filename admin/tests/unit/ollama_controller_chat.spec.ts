@@ -102,6 +102,7 @@ test('unknown backend image rejection returns actionable compatibility details o
     await rm(directory, { recursive: true, force: true })
   }
 
+  console.log('DBG chunks', JSON.stringify(rawResponse.chunks), 'ended', rawResponse.ended)
   assert.equal(rawResponse.ended, true)
   assert.equal(rawResponse.chunks.length, 1)
   const event = JSON.parse(rawResponse.chunks[0].replace(/^data: /, '').trim())
