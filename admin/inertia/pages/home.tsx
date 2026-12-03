@@ -97,7 +97,7 @@ const SYSTEM_ITEMS = [
     label: 'Docs',
     to: '/docs/home',
     target: '',
-    description: 'Read the Waypoint OS and Project N.O.M.A.D. manuals and guides',
+    description: 'Read the Waypoint OS manuals and guides',
     icon: <IconHelp size={48} />,
     installed: true,
     displayOrder: 52,
@@ -208,7 +208,7 @@ export default function Home(props: {
       })
     })
 
-  // User-added link tiles: shortcuts to things NOMAD does not manage.
+  // User-added link tiles: shortcuts to things Waypoint OS does not manage.
   props.system.services
     .filter((service) => service.is_link_tile && service.custom_url)
     .forEach((service) => {
@@ -250,7 +250,7 @@ export default function Home(props: {
         updateInfo?.updateAvailable && (
           <div className='flex justify-center items-center p-4 w-full'>
             <Alert
-              title="An update is available for Project NOMAD!"
+              title="An update is available for Waypoint OS!"
               type="info-inverted"
               variant="solid"
               className="w-full"
@@ -311,7 +311,7 @@ export default function Home(props: {
               {isLinkTile && (
                 <span
                   className={`absolute top-2 left-2 ${tileColor.marker}`}
-                  title="A shortcut you added. NOMAD does not manage this."
+                  title="A shortcut you added. Waypoint OS does not manage this."
                 >
                   <IconExternalLink size={16} />
                 </span>
