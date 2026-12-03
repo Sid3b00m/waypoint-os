@@ -1,0 +1,53 @@
+name: Unit tests
+
+on:
+  pull_request:
+    paths:
+      - 'admin/**'
+      - '.github/workflows/unit-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'admin/**'
+
+permissions:
+  contents: read
+
+jobs:
+  admin-unit:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      NODE_ENV: test
+      PORT: 8080
+      HOST: localhost
+      URL: http://localhost:8080
+      LOG_LEVEL: info
+      APP_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef
+      DB_HOST: localhost
+      DB_PORT: 3306
+      DB_DATABASE: nomad
+      DB_USER: nomad
+      DB_PASSWORD: nomad
+      DB_SSL: 'false'
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.5'
+          cache: 'npm'
+          cache-dependency-path: admin/package-lock.json
+      # Build the native ZIM module; the specs import it.
+      - run: npm ci
+        working-directory: ./admin
+      - run: node ace test unit
+        working-directory: ./admin
+        timeout-minutes: 10
