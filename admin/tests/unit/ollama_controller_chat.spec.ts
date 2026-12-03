@@ -344,8 +344,10 @@ test('text-only JSON chat preserves long histories through the controller bounda
 
   assert.ok(result)
   assert.equal(result.message.content, 'Text response')
-  assert.equal(upstreamMessages.length, 202)
-  assert.deepEqual(upstreamMessages.slice(1), messages)
+  // The system prompt is now added by RagPipelineService (stubbed above), so the
+  // controller forwards exactly the 201 history messages.
+  assert.equal(upstreamMessages.length, 201)
+  assert.deepEqual(upstreamMessages, messages)
   assert.ok(
     upstreamMessages.every(
       (message) => typeof (message as { content?: unknown }).content === 'string'
