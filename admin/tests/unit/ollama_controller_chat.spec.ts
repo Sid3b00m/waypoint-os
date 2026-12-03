@@ -69,6 +69,7 @@ test('unknown backend image rejection returns actionable compatibility details o
   }
   const ollamaService = {
     getModelCapabilities: async () => ({ thinking: false, vision: 'unknown' as const }),
+    getModelInfo: async () => ({ hasThinking: false }),
     chatStream: async () => {
       throw new Error('The upstream backend rejected image_url content.')
     },
@@ -102,7 +103,6 @@ test('unknown backend image rejection returns actionable compatibility details o
     await rm(directory, { recursive: true, force: true })
   }
 
-  console.log('DBG chunks', JSON.stringify(rawResponse.chunks), 'ended', rawResponse.ended)
   assert.equal(rawResponse.ended, true)
   assert.equal(rawResponse.chunks.length, 1)
   const event = JSON.parse(rawResponse.chunks[0].replace(/^data: /, '').trim())
@@ -159,6 +159,7 @@ test('unknown backend image rejection returns actionable compatibility details w
   }
   const ollamaService = {
     getModelCapabilities: async () => ({ thinking: false, vision: 'unknown' as const }),
+    getModelInfo: async () => ({ hasThinking: false }),
     chat: async () => {
       throw new Error('The upstream backend rejected image_url content.')
     },
@@ -242,6 +243,7 @@ test('unknown backend image requests do not mislabel preprocessing failures as i
   let inferenceCalled = false
   const ollamaService = {
     getModelCapabilities: async () => ({ thinking: false, vision: 'unknown' as const }),
+    getModelInfo: async () => ({ hasThinking: false }),
     chatStream: async () => {
       inferenceCalled = true
       throw new Error('Inference should not be reached')
@@ -305,6 +307,7 @@ test('text-only JSON chat preserves long histories through the controller bounda
   let upstreamMessages: unknown[] = []
   const ollamaService = {
     getModelCapabilities: async () => ({ thinking: false, vision: 'unsupported' as const }),
+    getModelInfo: async () => ({ hasThinking: false }),
     chat: async (chatRequest: { messages: unknown[] }) => {
       upstreamMessages = chatRequest.messages
       return {
