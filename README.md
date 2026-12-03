@@ -1,5 +1,7 @@
 # Waypoint OS: offline survival knowledge and AI server
 
+[![Build Admin](https://github.com/Sid3b00m/waypoint-os/actions/workflows/build-admin-on-pr.yml/badge.svg)](https://github.com/Sid3b00m/waypoint-os/actions/workflows/build-admin-on-pr.yml)
+
 Waypoint OS is an installable Linux appliance (Ubuntu 26.04 LTS based ISO) that turns a PC or server
 into an offline knowledge box: Wikipedia, a free survival and homesteading library, an e-book library
 you can add your own books to, a local AI assistant, maps, SDR receivers and an optional AI-over-radio
@@ -58,7 +60,7 @@ Known limits: the Command Center has no login (same as upstream), so anyone on t
 can reveal the Books password there. The radio gateway needs internet once (about 1 GB) or a
 `radio-ai-gateway.tar` on a `NOMAD-DATA` USB drive. The Hardware tile showed the driver version as "86"
 on the open NVIDIA module in test4; fixed in this tree (`nomad-gpu-apply` now reads `/sys/module/nvidia/version`).
-Some upstream pages still say Project N.O.M.A.D.
+Some upstream pages still say Project N.O.M.A.D. Common problems: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Content and licensing rules
 Only content that may legally be redistributed is listed, and the device fetches it from the original
