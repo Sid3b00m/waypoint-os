@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Waypoint OS admin helper (host side): admin password, and the Shutdown / Reboot requests.
+
+The Command Center container never gets host root. It can only
+  * read /etc/nomad/dashboard/admin.json (scrypt hash of the admin password; mounted read-only), and
+  * write /var/lib/nomad/admin/control.json = {"action": "reboot"|"poweroff", "request_id", "requested_at"}
+nomad-admin-ctl.path notices control.json and runs `nomad-admin apply`, which accepts ONLY those two words,
+only when the request is fresh (<2 min old) and not yet used, and then asks systemd to reboot/power off.
+Nothing from the file is ever passed to a shell.
+
+  nomad-admin set-password [--stdin]   set/replace the admin password (prompts twice, or reads one line on stdin)
+  nomad-admin boot                     first boot: if no admin password exists, generate a random one and save it
+                                       to /root/waypoint-admin-password.txt (0600); show where on the login screen
+  nomad-admin apply                    act on control.json (path unit)
+  nomad-admin status                   print whether a password is set
+
+Env for tests: NOMAD_ADMIN_STATE, NOMAD_ADMIN_FILE, NOMAD_ADMIN_DRYRUN=1 (record the systemctl command, do not run it)
+"""
+import base64, calendar, getpass, hashlib, json, os, secrets, subprocess, sys, time
+
+STATE_DIR = os.environ.get("NOMAD_ADMIN_STATE", "/var/lib/nomad/admin")
+ADMIN_FILE = os.environ.get("NOMAD_ADMIN_FILE", "/etc/nomad/dashboard/admin.json")
+ROOT_NOTE = os.environ.get("NOMAD_ADMIN_NOTE", "/root/waypoint-admin-password.txt")
+ISSUE = os.environ.get("NOMAD_ADMIN_ISSUE", "/etc/issue.d/waypoint-admin.issue")
+LOG = "/var/log/nomad/admin.log"
+ACTIONS = {"reboot": "reboot", "poweroff": "poweroff"}
+MAX_AGE_S = 120
+# scrypt parameters are stored in the file; the Command Center (Node crypto.scryptSync) reads them from there
+N, R, P = 16384, 8, 1
+PW_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def log(msg):
+    line = f"[{time.strftime('%F %T')}] admin: {msg}"
+    print(line, file=sys.stderr)
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data, mode=0o600):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=1)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def hash_password(pw):
+    salt = secrets.token_bytes(16)
+    h = hashlib.scrypt(pw.encode(), salt=salt, n=N, r=R, p=P, dklen=32)
+    return {"v": 1, "alg": "scrypt", "N": N, "r": R, "p": P, "salt": base64.b64encode(salt).decode(),
+            "hash": base64.b64encode(h).decode(), "set_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+
+
+def verify(pw, rec):
+    try:
+        salt = base64.b64decode(rec["salt"]); want = base64.b64decode(rec["hash"])
+        got = hashlib.scrypt(pw.encode(), salt=salt, n=int(rec["N"]), r=int(rec["r"]), p=int(rec["p"]), dklen=len(want))
+        return secrets.compare_digest(got, want)
+    except Exception:
+        return False
+
+
+def valid_password(pw):
+    return 10 <= len(pw) <= 128 and "\n" not in pw
+
+
+def set_password(args):
+    if "--stdin" in args:
+        pw = sys.stdin.readline().rstrip("\n")
+    else:
+        pw = getpass.getpass("New Waypoint admin password (min 10 characters): ")
+        if pw != getpass.getpass("Again: "):
+            print("Passwords differ.", file=sys.stderr); return 1
+    if not valid_password(pw):
+        print("Password must be 10-128 characters.", file=sys.stderr); return 1
+    write_json(ADMIN_FILE, hash_password(pw))
+    # a generated first-boot password is obsolete once someone chooses their own
+    for p in (ROOT_NOTE, ISSUE):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    log("admin password set")
+    print("Admin password updated. Sessions in the Command Center end within 8 hours (or restart nomad_admin).")
+    return 0
+
+
+def boot(_args=None):
+    if read_json(ADMIN_FILE):
+        return 0
+    pw = "".join(secrets.choice(PW_ALPHABET) for _ in range(16))
+    write_json(ADMIN_FILE, hash_password(pw))
+    fd = os.open(ROOT_NOTE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(pw + "\n")
+    os.makedirs(os.path.dirname(ISSUE), exist_ok=True)
+    with open(ISSUE, "w") as f:
+        f.write("Waypoint OS admin password (Shutdown / Reboot / Terminal): sudo cat " + ROOT_NOTE +
+                "\nChange it with: sudo nomad-admin set-password\n\n")
+    log("first boot: generated an admin password (see " + ROOT_NOTE + ")")
+    return 0
+
+
+def write_state(**kw):
+    st = {"updated": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    st.update(kw)
+    write_json(os.path.join(STATE_DIR, "state.json"), st, 0o644)
+
+
+def apply(_args=None):
+    path = os.path.join(STATE_DIR, "control.json")
+    ctl = read_json(path)
+    if not isinstance(ctl, dict) or ctl.get("consumed"):
+        return 0
+    rid = str(ctl.get("request_id", ""))[:64]
+    action = ctl.get("action")
+    # mark used first: a crash or a replayed file must never power the machine off twice
+    write_json(path, {"consumed": True, "request_id": rid, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    if not isinstance(action, str) or action not in ACTIONS:
+        write_state(request_id=rid, ok=False, error="unknown action", action=None)
+        log(f"refused request {rid}: unknown action")
+        return 1
+    try:
+        # requested_at is a UTC ISO time from the Command Center ("2026-12-04T20:41:51.123Z")
+        age = time.time() - calendar.timegm(time.strptime(str(ctl.get("requested_at", ""))[:19], "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        age = 10 ** 9
+    if age > MAX_AGE_S or age < -30:
+        write_state(request_id=rid, ok=False, error="stale request", action=action)
+        log(f"refused request {rid}: stale ({int(age)} s old)")
+        return 1
+    cmd = ["systemctl", "--no-block", ACTIONS[action]]
+    write_state(request_id=rid, ok=True, action=action, error=None)
+    log(f"request {rid}: {action} (by {str(ctl.get('by', '?'))[:32]})")
+    if os.environ.get("NOMAD_ADMIN_DRYRUN") == "1":
+        write_state(request_id=rid, ok=True, action=action, error=None, dry_run=" ".join(cmd))
+        return 0
+    time.sleep(3)           # let the browser receive its answer first
+    return subprocess.run(cmd).returncode
+
+
+def status(_args=None):
+    print(json.dumps({"password_set": bool(read_json(ADMIN_FILE))}))
+    return 0
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    fn = {"set-password": set_password, "boot": boot, "apply": apply, "status": status}.get(cmd)
+    if not fn:
+        print(__doc__); sys.exit(2)
+    sys.exit(fn(sys.argv[2:]) or 0)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for Shutdown / Reboot requests from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Path]
+PathChanged=/var/lib/nomad/admin/control.json
+# no MakeDirectory= (it would mkdir the watched file); the dir comes from tmpfiles.d/nomad-admin.conf
+
+[Install]
+WantedBy=multi-user.target

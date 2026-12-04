@@ -1,0 +1,18 @@
+[Unit]
+Description=Waypoint OS browser terminal (ttyd -> login), reachable only through the Command Center admin proxy
+After=network.target
+ConditionKernelCommandLine=!boot=casper
+ConditionPathExists=/usr/bin/ttyd
+
+[Service]
+# Unix socket only (no TCP port): the Command Center container reaches it through a bind mount after it has checked
+# the admin session. `login` asks for a real Linux account + password (it does not start a shell by itself).
+ExecStartPre=/bin/rm -f /var/lib/nomad/terminal/ttyd.sock
+ExecStart=/usr/bin/ttyd --writable --interface /var/lib/nomad/terminal/ttyd.sock --base-path /admin/terminal --max-clients 2 --check-origin --client-option fontSize=15 --client-option 'titleFixed=Waypoint OS terminal' /bin/login
+Restart=always
+RestartSec=3
+# idle shells do not pile up: a closed browser tab ends the login session
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

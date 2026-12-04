@@ -1,0 +1,12 @@
+[Unit]
+Description=Waypoint OS admin password (generate one on first boot if none is set)
+Before=nomad-stack.service
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-admin boot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

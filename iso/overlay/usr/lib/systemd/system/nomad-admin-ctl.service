@@ -1,0 +1,7 @@
+[Unit]
+Description=Apply a Shutdown / Reboot request from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-admin apply

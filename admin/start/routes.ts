@@ -16,6 +16,7 @@ import EasySetupController from '#controllers/easy_setup_controller'
 import HomeController from '#controllers/home_controller'
 import LibraryController from '#controllers/library_controller'
 import WaypointController from '#controllers/waypoint_controller'
+import AdminController from '#controllers/admin_controller'
 import MapsController from '#controllers/maps_controller'
 import NomadMdController from '#controllers/nomad_md_controller'
 import OllamaController from '#controllers/ollama_controller'
@@ -163,6 +164,24 @@ router
   })
   .prefix('/api/hotspot')
 router.get('/hotspot', ({ response }) => response.redirect('/settings/hotspot'))
+router.get('/admin', ({ response }) => response.redirect('/settings/admin'))
+router
+  .group(() => {
+    documented(router.get('/status', [AdminController, 'status']), {
+      summary: 'Admin gate status: password set, signed in, lockout, power/terminal availability (no secrets)',
+      tags: ['admin'],
+    })
+    documented(router.post('/login', [AdminController, 'login']), {
+      summary: 'Sign in with the admin password (same-origin, local network only, rate limited)',
+      tags: ['admin'],
+    })
+    documented(router.post('/logout', [AdminController, 'logout']), { summary: 'End the admin session', tags: ['admin'] })
+    documented(router.post('/power', [AdminController, 'power']), {
+      summary: 'Reboot or power off the machine (admin session + confirm:true)',
+      tags: ['admin'],
+    })
+  })
+  .prefix('/api/admin')
 router.on('/knowledge-base').redirectToPath('/chat?knowledge_base=true') // redirect for legacy knowledge-base links
 
 router.get('/easy-setup', [EasySetupController, 'index'])
@@ -204,6 +223,7 @@ router
     router.get('/legal', [SettingsController, 'legal'])
     router.get('/radio', [WaypointController, 'radioPage'])
     router.get('/hotspot', [WaypointController, 'hotspotPage'])
+    router.get('/admin', [AdminController, 'page'])
     router.get('/about', [WaypointController, 'aboutPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])

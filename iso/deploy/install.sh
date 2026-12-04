@@ -47,10 +47,13 @@ while read -r u; do [[ -n $u && -f /usr/lib/systemd/system/$u ]] && systemctl en
 # 6. Command Center: mounts + compiled app layered onto the current admin image
 if [[ -f $COMPOSE ]]; then
   cp -a "$COMPOSE" "$BK/compose.yml"
-  if grep -q "/var/lib/nomad/radio:/host/radio-state" "$COMPOSE" && ! grep -q "/host/hotspot-state" "$COMPOSE"; then
-    sed -i 's|^\( *\)- /var/lib/nomad/radio:/host/radio-state.*$|&\n\1- /var/lib/nomad/hotspot:/host/hotspot-state  # Waypoint Hotspot page|' "$COMPOSE"
-    say "compose: added hotspot-state mount"
-  fi
+  for m in "hotspot:/host/hotspot-state" "admin:/host/admin-state" "terminal:/host/terminal-sock"; do
+    d=${m%%:*}; tgt=${m#*:}
+    if grep -q "/var/lib/nomad/radio:/host/radio-state" "$COMPOSE" && ! grep -q "$tgt" "$COMPOSE"; then
+      sed -i "s|^\( *\)- /var/lib/nomad/radio:/host/radio-state.*\$|&\n\1- /var/lib/nomad/$d:$tgt  # Waypoint|" "$COMPOSE"
+      say "compose: added $tgt mount"
+    fi
+  done
 fi
 if [[ -f $B/admin-build.tgz && -f $COMPOSE ]]; then
   cur=$(docker inspect --format '{{.Config.Image}}' nomad_admin 2>/dev/null || awk '/container_name: nomad_admin/{f=1} f&&/image:/{print $2; exit}' "$COMPOSE")
@@ -77,6 +80,8 @@ if [[ -f $COMPOSE ]]; then
 fi
 
 # 7. feature post-steps
+/usr/lib/nomad/nomad-admin boot || true      # first-boot style: makes an admin password only if none exists
+systemctl restart nomad-terminal.service 2>/dev/null || true
 /usr/lib/nomad/hwdetect/nomad-hwdetect wifi --write || true
 systemctl restart nomad-hotspot.service || true
 systemctl try-restart nomad-portal.service || true

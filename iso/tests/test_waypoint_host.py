@@ -295,6 +295,85 @@ class Portal(unittest.TestCase):
         self.assertEqual(self.p.probe_for("www.msftconnecttest.com", "/connecttest.txt")[1], "Microsoft Connect Test")
         self.assertIsNone(self.p.probe_for("example.com", "/"))
 
+
+class AdminCtl(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); t = self.tmp.name
+        os.environ.update(NOMAD_ADMIN_STATE=os.path.join(t, "state"), NOMAD_ADMIN_FILE=os.path.join(t, "dash", "admin.json"),
+                          NOMAD_ADMIN_NOTE=os.path.join(t, "root-note.txt"), NOMAD_ADMIN_ISSUE=os.path.join(t, "issue.d", "w.issue"),
+                          NOMAD_ADMIN_DRYRUN="1")
+        self.a = load("nomad_admin", os.path.join(LIB, "nomad-admin")); self.a.LOG = os.path.join(t, "admin.log")
+        self.ran = []
+        self.a.subprocess.run = lambda cmd, **kw: self.ran.append(cmd) or type("R", (), {"returncode": 0})()
+        self.a.time.sleep = lambda s: None
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ctl(self, **kw):
+        import datetime
+        d = {"request_id": "r1", "requested_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}
+        d.update(kw)
+        p = os.path.join(os.environ["NOMAD_ADMIN_STATE"], "control.json"); os.makedirs(os.path.dirname(p), exist_ok=True)
+        json.dump(d, open(p, "w"))
+
+    def state(self):
+        return json.load(open(os.path.join(os.environ["NOMAD_ADMIN_STATE"], "state.json")))
+
+    def test_hash_roundtrip_and_format(self):
+        rec = self.a.hash_password("a-long-enough-password")
+        self.assertTrue(self.a.verify("a-long-enough-password", rec)); self.assertFalse(self.a.verify("wrong", rec))
+        self.assertEqual((rec["alg"], rec["N"], rec["r"], rec["p"]), ("scrypt", 16384, 8, 1)); self.assertNotIn("a-long-enough", json.dumps(rec))
+
+    def test_boot_generates_once_and_set_password_clears_note(self):
+        self.a.boot()
+        note = open(os.environ["NOMAD_ADMIN_NOTE"]).read().strip()
+        self.assertGreaterEqual(len(note), 16)
+        self.assertEqual(oct(os.stat(os.environ["NOMAD_ADMIN_NOTE"]).st_mode & 0o777), "0o600")
+        self.assertEqual(oct(os.stat(os.environ["NOMAD_ADMIN_FILE"]).st_mode & 0o777), "0o600")
+        self.assertTrue(self.a.verify(note, json.load(open(os.environ["NOMAD_ADMIN_FILE"]))))
+        self.assertNotIn(note, open(os.environ["NOMAD_ADMIN_ISSUE"]).read())
+        before = open(os.environ["NOMAD_ADMIN_FILE"]).read(); self.a.boot()
+        self.assertEqual(before, open(os.environ["NOMAD_ADMIN_FILE"]).read())          # second boot keeps it
+        import io; sys.stdin = io.StringIO("my-own-new-password\n")
+        try:
+            self.assertEqual(self.a.set_password(["--stdin"]), 0)
+        finally:
+            sys.stdin = sys.__stdin__
+        self.assertFalse(os.path.exists(os.environ["NOMAD_ADMIN_NOTE"]))
+        self.assertTrue(self.a.verify("my-own-new-password", json.load(open(os.environ["NOMAD_ADMIN_FILE"]))))
+
+    def test_short_password_refused(self):
+        import io; sys.stdin = io.StringIO("short\n")
+        try:
+            self.assertEqual(self.a.set_password(["--stdin"]), 1)
+        finally:
+            sys.stdin = sys.__stdin__
+        self.assertFalse(os.path.exists(os.environ["NOMAD_ADMIN_FILE"]))
+
+    def test_apply_whitelist_freshness_and_replay(self):
+        self.ctl(action="reboot")
+        self.assertEqual(self.a.apply(), 0)
+        self.assertEqual(self.state()["dry_run"], "systemctl --no-block reboot")
+        self.assertEqual(self.a.apply(), 0)                                           # consumed: no second run
+        self.ctl(action="poweroff", request_id="r2"); self.a.apply()
+        self.assertEqual(self.state()["dry_run"], "systemctl --no-block poweroff")
+        for bad in ("halt", "reboot; rm -rf /", "../x", None, ["reboot"]):
+            self.ctl(action=bad, request_id="r3"); self.assertEqual(self.a.apply(), 1)
+            self.assertFalse(self.state()["ok"])
+        self.ctl(action="reboot", request_id="r4", requested_at="2020-01-01T00:00:00.000Z")
+        self.assertEqual(self.a.apply(), 1); self.assertEqual(self.state()["error"], "stale request")
+        self.assertEqual(self.ran, [])                                                  # dry run never calls systemctl
+
+    def test_real_path_runs_systemctl_without_shell(self):
+        os.environ["NOMAD_ADMIN_DRYRUN"] = "0"
+        self.ctl(action="poweroff")
+        self.a.apply()
+        self.assertEqual(self.ran, [["systemctl", "--no-block", "poweroff"]])
+
+    def test_status_page_never_reads_admin_secret(self):
+        self.assertNotIn("admin.json", open(os.path.join(LIB, "nomad-status-server")).read())
+
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

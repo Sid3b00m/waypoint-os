@@ -18,6 +18,8 @@ WAYPOINT_ADMIN_MOUNTS = [
     "/etc/radio-ai-gateway:/host/radio-etc  # Waypoint Radio page writes config.yaml here",
     "/var/lib/nomad/radio:/host/radio-state  # Waypoint Radio page: control.json (enable flag) in, state.json out",
     "/var/lib/nomad/hotspot:/host/hotspot-state  # Waypoint Hotspot page: control.json in, state.json out (password: nomad-dashboard/hotspot.json)",
+    "/var/lib/nomad/admin:/host/admin-state  # Waypoint Admin page: Shutdown/Reboot request (control.json) in, state.json out",
+    "/var/lib/nomad/terminal:/host/terminal-sock  # Waypoint Admin page: ttyd Unix socket (browser terminal, behind the admin login)",
 ]
 out, svc = [], None
 for line in open(src):

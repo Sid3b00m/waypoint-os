@@ -11,6 +11,8 @@ import {
   IconCpu,
   IconExternalLink,
   IconLoader2,
+  IconPower,
+  IconTerminal2,
   IconRadio,
   IconRocket,
   IconSettings,
@@ -371,6 +373,24 @@ function FirstBootCard({ fb }: { fb: WaypointOverview['firstBoot'] }) {
   )
 }
 
+function AdminCard() {
+  return (
+    <Card
+      testId="tile-admin"
+      title="Admin & Power"
+      icon={<IconPower size={24} />}
+      footer={
+        <>
+          <Btn href="/settings/admin"><IconPower size={16} /> Reboot / Shut down</Btn>
+          <Btn href="/settings/admin" variant="secondary"><IconTerminal2 size={16} /> Terminal</Btn>
+        </>
+      }
+    >
+      <p className="text-sm">Restart or shut down this machine, or open a terminal on it from your browser. Needs the admin password.</p>
+    </Card>
+  )
+}
+
 function HotspotTile({ hs }: { hs: WaypointOverview['hotspot'] }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -401,6 +421,7 @@ export default function WaypointPanel({ initial }: { initial: WaypointOverview |
         <HardwareCard hw={data.hardware} />
         <RadioCard radio={data.radio} />
         {data.hotspot && <HotspotTile hs={data.hotspot} />}
+        <AdminCard />
         <FirstBootCard fb={data.firstBoot} />
       </div>
       <h2 className="text-xl font-bold text-desert-green mt-6 -mb-2">Apps &amp; tools</h2>

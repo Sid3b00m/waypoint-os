@@ -204,3 +204,84 @@ test('hotspot: captive flag defaults on and is a boolean request field', () => {
   assert.equal(summarizeHotspot({ card: { iface: 'w' }, phase: 'on', captive: false }, null, true).captive, false)
   assert.equal(validateHotspotRequest({ captive: false }, { bg: [6] }).request.captive, false)
 })
+
+// ------------------------------------------------------------------------------------- admin gate
+import {
+  LoginLimiter,
+  SessionStore,
+  SESSION_IDLE_MS,
+  isLocalAddress,
+  validatePowerRequest,
+  verifyPassword,
+} from '../../app/utils/admin_auth.js'
+
+// made by iso/overlay/usr/lib/nomad/nomad-admin (python hashlib.scrypt) for the password below
+const PY_RECORD = {"v": 1, "alg": "scrypt", "N": 16384, "r": 8, "p": 1, "salt": "AAECAwQFBgcICQoLDA0ODw==", "hash": "6W7GuoxjojaYIg83x/wEKSXUMMf+reyc6wSvA8q7ny8="}
+
+test('admin: verifies a hash written by the host helper (python scrypt) and rejects others', () => {
+  assert.equal(verifyPassword('correct horse battery', PY_RECORD), true)
+  assert.equal(verifyPassword('correct horse batterz', PY_RECORD), false)
+  assert.equal(verifyPassword('', PY_RECORD), false)
+  assert.equal(verifyPassword('x'.repeat(500), PY_RECORD), false)
+  assert.equal(verifyPassword('correct horse battery', null), false)
+  assert.equal(verifyPassword('correct horse battery', { ...PY_RECORD, alg: 'md5' }), false)
+})
+
+test('admin: sessions expire when idle and after 8 h, and close their sockets', () => {
+  let now = 1_000_000
+  const s = new SessionStore(() => now)
+  const t = s.create()
+  assert.equal(s.check(t), true)
+  let destroyed = 0
+  s.attach(t, { destroy: () => destroyed++ })
+  now += SESSION_IDLE_MS - 1000
+  assert.equal(s.check(t), true) // touching keeps it alive
+  now += SESSION_IDLE_MS + 1
+  assert.equal(s.check(t), false)
+  assert.equal(destroyed, 1)
+  const t2 = s.create()
+  for (let i = 0; i < 20; i++) { now += 25 * 60_000; s.check(t2) }
+  assert.equal(s.check(t2), false) // 8 h hard cap even with activity
+  assert.equal(s.check('nope'), false)
+  assert.equal(s.check(undefined), false)
+})
+
+test('admin: lockout after 5 wrong passwords, doubles, other addresses unaffected, success resets', () => {
+  let now = 0
+  const l = new LoginLimiter(() => now)
+  for (let i = 0; i < 4; i++) l.fail('10.0.0.5')
+  assert.equal(l.retryAfterS('10.0.0.5'), 0)
+  l.fail('10.0.0.5')
+  assert.equal(l.retryAfterS('10.0.0.5'), 300)
+  assert.equal(l.retryAfterS('10.0.0.6'), 0)
+  now += 301_000
+  assert.equal(l.retryAfterS('10.0.0.5'), 0)
+  for (let i = 0; i < 5; i++) l.fail('10.0.0.5')
+  assert.equal(l.retryAfterS('10.0.0.5'), 600)
+  l.success('10.0.0.7'); for (let i = 0; i < 3; i++) l.fail('10.0.0.7'); l.success('10.0.0.7')
+  for (let i = 0; i < 3; i++) l.fail('10.0.0.7')
+  assert.equal(l.retryAfterS('10.0.0.7'), 0)
+})
+
+test('admin: global limiter slows distributed guessing', () => {
+  let now = 0
+  const l = new LoginLimiter(() => now)
+  for (let i = 0; i < 40; i++) l.fail(`10.0.1.${i}`)
+  assert.ok(l.retryAfterS('10.9.9.9') > 0)
+  now += 31_000
+  assert.equal(l.retryAfterS('10.9.9.9'), 0)
+})
+
+test('admin: only local addresses', () => {
+  for (const ok of ['10.42.0.23', '192.168.88.74', '172.18.0.1', '127.0.0.1', '::1', '::ffff:192.168.1.5', '100.100.125.112', 'fe80::1', 'fd12::1'])
+    assert.equal(isLocalAddress(ok), true, ok)
+  for (const bad of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1', '', undefined])
+    assert.equal(isLocalAddress(bad as any), false, String(bad))
+})
+
+test('admin: power request accepts only reboot/poweroff with confirm', () => {
+  assert.deepEqual(validatePowerRequest({ action: 'reboot', confirm: true }), { ok: true, action: 'reboot' })
+  assert.deepEqual(validatePowerRequest({ action: 'poweroff', confirm: true }), { ok: true, action: 'poweroff' })
+  for (const bad of [{ action: 'reboot' }, { action: 'halt', confirm: true }, { action: 'reboot; id', confirm: true }, { confirm: true }, null, { action: ['reboot'], confirm: true }])
+    assert.equal(validatePowerRequest(bad).ok, false)
+})
