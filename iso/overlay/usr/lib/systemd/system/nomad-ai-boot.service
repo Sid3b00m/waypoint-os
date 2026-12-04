@@ -1,0 +1,14 @@
+[Unit]
+Description=Waypoint OS: note whether the graphics hardware changed since AI was set up (never reconfigures by itself)
+After=nomad-hwdetect.service docker.service
+Wants=docker.service
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-ai boot
+RemainAfterExit=yes
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

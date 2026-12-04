@@ -1,0 +1,8 @@
+[Unit]
+Description=Waypoint OS: apply an AI hardware setup request from the Command Center
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-ai apply
+TimeoutStartSec=60min

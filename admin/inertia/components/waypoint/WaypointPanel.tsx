@@ -167,7 +167,12 @@ function HardwareCard({ hw }: { hw: WaypointOverview['hardware'] }) {
   const g = hw.gpu
   const tone = g.compute === 'cpu' ? 'muted' : 'ok'
   return (
-    <Card testId="tile-hardware" title="Hardware" icon={<IconCpu size={24} />}>
+    <Card
+      testId="tile-hardware"
+      title="Hardware"
+      icon={<IconCpu size={24} />}
+      footer={<Btn href="/settings/ai-hardware" variant="secondary"><IconCpu size={16} /> AI hardware &amp; setup</Btn>}
+    >
       {!hw.available ? (
         <p className="text-text-secondary">Hardware detection hasn&apos;t reported yet (runs at every boot).</p>
       ) : (
@@ -416,6 +421,16 @@ export default function WaypointPanel({ initial }: { initial: WaypointOverview |
         <p className="text-text-secondary">{data.brand.tagline}{data.brand.isoVersion ? ` · build ${data.brand.isoVersion}` : ''}</p>
         {!data.hostAvailable && <Badge tone="warn">host data not mounted: not running on a Waypoint OS install</Badge>}
       </div>
+      {data.ai?.hardwareChanged && (
+        <div className="mb-4 rounded-lg border-2 border-amber-500 bg-amber-50 text-amber-950 p-4 flex flex-wrap items-center gap-3" role="alert" data-testid="ai-banner">
+          <IconAlertTriangle size={26} className="shrink-0" />
+          <div className="flex-1 min-w-[16rem]">
+            <p className="font-bold">New hardware detected — set up AI</p>
+            <p className="text-sm">{data.ai.reason || 'The graphics hardware changed since AI was set up.'} The AI may be running on the CPU until you do.</p>
+          </div>
+          <Btn href="/settings/ai-hardware"><IconCpu size={16} /> Set up AI</Btn>
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <LibraryCard lib={data.library} />
         <HardwareCard hw={data.hardware} />

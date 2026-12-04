@@ -180,6 +180,18 @@ router
       summary: 'Reboot or power off the machine (admin session + confirm:true)',
       tags: ['admin'],
     })
+    documented(router.get('/ai/status', [AdminController, 'aiStatus']), {
+      summary: 'AI hardware: detected GPUs, current Ollama backend, models, last speed test, setup progress (admin session)',
+      tags: ['admin'],
+    })
+    documented(router.post('/ai/setup', [AdminController, 'aiSetup']), {
+      summary: 'Re-detect hardware and set up AI: {mode: auto|cpu|vulkan|rocm|cuda, gpu?, benchmark?} (admin session, same-origin)',
+      tags: ['admin'],
+    })
+    documented(router.post('/ai/refresh', [AdminController, 'aiRefresh']), {
+      summary: 'Re-detect hardware and refresh the AI status without changing anything (admin session, same-origin)',
+      tags: ['admin'],
+    })
   })
   .prefix('/api/admin')
 router.on('/knowledge-base').redirectToPath('/chat?knowledge_base=true') // redirect for legacy knowledge-base links
@@ -224,6 +236,7 @@ router
     router.get('/radio', [WaypointController, 'radioPage'])
     router.get('/hotspot', [WaypointController, 'hotspotPage'])
     router.get('/admin', [AdminController, 'page'])
+    router.get('/ai-hardware', [AdminController, 'aiPage'])
     router.get('/about', [WaypointController, 'aboutPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])

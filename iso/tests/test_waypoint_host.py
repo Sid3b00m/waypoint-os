@@ -374,6 +374,188 @@ class AdminCtl(unittest.TestCase):
     def test_status_page_never_reads_admin_secret(self):
         self.assertNotIn("admin.json", open(os.path.join(LIB, "nomad-status-server")).read())
 
+
+class AiCtl(unittest.TestCase):
+    """nomad-ai: plan / docker run args / verification / fallback / reboot case, with a fake docker + Ollama."""
+
+    GPU = {"fingerprint": "abc", "primary": {"slot": "0000:01:00.0"}, "default_model": "llama3.2:3b",
+           "ollama": {"variant": "vulkan", "image": "ollama/ollama:0.33.3", "env": ["OLLAMA_VULKAN=1"], "devices": ["/dev/dri"]},
+           "gpus": [{"slot": "0000:01:00.0", "vendor": "amd", "family": "VI", "generation": "GCN4", "pci_id": "1002:67c7", "gfx": "gfx803",
+                     "compute": "vulkan", "discrete": True, "notes": ["gfx803 is not in the ollama:rocm allowlist; using Vulkan (RADV)"],
+                     "name": "AMD Radeon Pro WX 5100"}]}
+    INSPECT = {"Config": {"Image": "ollama/ollama:0.33.3", "Labels": {"io.project-nomad.managed": "true", "org.opencontainers.image.version": "24.04"},
+                          "Env": ["OLLAMA_NO_CLOUD=1", "OLLAMA_KV_CACHE_TYPE=q8_0", "PATH=/usr/bin", "NVIDIA_VISIBLE_DEVICES=all", "OLLAMA_HOST=0.0.0.0:11434"]},
+               "HostConfig": {"Binds": ["/opt/project-nomad/storage/ollama:/root/.ollama"], "RestartPolicy": {"Name": "unless-stopped"},
+                              "PortBindings": {"11434/tcp": [{"HostIp": "", "HostPort": "11434"}]}, "Devices": None, "DeviceRequests": None},
+               "NetworkSettings": {"Networks": {"project-nomad_default": {"Aliases": ["nomad_ollama", "0123456789ab"]}}},
+               "State": {"Running": True}}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); t = self.tmp.name
+        os.environ.update(NOMAD_AI_STATE=os.path.join(t, "ai"), NOMAD_AI_HWDIR=os.path.join(t, "hw"), NOMAD_AI_GPUENV=os.path.join(t, "gpu.env"))
+        os.makedirs(os.environ["NOMAD_AI_HWDIR"]); os.makedirs(os.environ["NOMAD_AI_STATE"])
+        self.a = load("nomad_ai", os.path.join(LIB, "nomad-ai"))
+        self.a.HWDETECT = self.a.GPU_APPLY = "/nonexistent"
+        self.a.time.sleep = lambda s: None
+        json.dump(self.GPU, open(os.path.join(os.environ["NOMAD_AI_HWDIR"], "gpu.json"), "w"))
+        open(os.environ["NOMAD_AI_GPUENV"], "w").write('NOMAD_OLLAMA_IMAGE=ollama/ollama:0.33.3\nNOMAD_DEFAULT_MODEL=llama3.2:3b\n')
+        self.calls = []; self.container = json.loads(json.dumps(self.INSPECT)); self.gpu_found = True; self.run_ok = True
+        a = self.a
+        def fake_docker(*args, timeout=0):
+            self.calls.append(args)
+            if args[0] == "inspect":
+                return (0, json.dumps([self.container])) if self.container else (1, "no such")
+            if args[0] == "run":
+                if not self.run_ok:
+                    return 125, "boom: cannot start"
+                self.container = json.loads(json.dumps(self.INSPECT)); self.last_run = list(args)
+                self.container["Config"]["Image"] = args[-1]
+                return 0, "id"
+            if args[0] == "logs":
+                lib = "cpu" if (not self.gpu_found or "--device" not in getattr(self, "last_run", [])) else "Vulkan"
+                line = ('time=x level=INFO msg="inference compute" id=0 library=Vulkan name=Vulkan0 description="AMD Radeon Pro WX 5100 Graphics (RADV POLARIS10)" '
+                        'type=discrete total="8.0 GiB"') if lib == "Vulkan" else 'time=x msg="inference compute" id=cpu library=cpu total="15.6 GiB"'
+                return 0, 'time=x msg="server config" env=map[]\n' + line + "\n"
+            return 0, ""
+        a.docker = fake_docker
+        a.wait_ready = lambda seconds=0: True
+        self.ps = {"models": [{"name": "llama3.1:8b", "size": 6_000_000_000, "size_vram": 6_000_000_000}]}
+        def fake_http(method, path, body=None, timeout=0):
+            if path == "/api/tags":
+                return {"models": [{"name": "llama3.1:8b", "size": 4_900_000_000}, {"name": "nomic-embed-text:v1.5", "size": 274_000_000}]}
+            if path == "/api/ps":
+                return self.ps
+            if path == "/api/generate" and body.get("options", {}).get("num_gpu") == 0:
+                return {"eval_count": 64, "eval_duration": 16_000_000_000, "load_duration": 1_000_000_000}
+            if path == "/api/generate" and "prompt" in body:
+                return {"eval_count": 64, "eval_duration": 3_200_000_000, "load_duration": 1_000_000_000}
+            return {}
+        a.http = fake_http
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def state(self):
+        return json.load(open(os.path.join(os.environ["NOMAD_AI_STATE"], "state.json")))
+
+    # ---- pure functions
+    def test_plan_wx5100_auto_is_vulkan(self):
+        pl = self.a.plan(self.GPU, "auto", None, "ollama/ollama:0.33.3", {})
+        self.assertEqual((pl["variant"], pl["devices"], pl["env"]), ("vulkan", ["/dev/dri"], {"OLLAMA_VULKAN": "1"}))
+        self.assertEqual(pl["gpu"], "AMD Radeon Pro WX 5100"); self.assertEqual(pl["image"], "ollama/ollama:0.33.3")
+
+    def test_plan_overrides(self):
+        cpu = self.a.plan(self.GPU, "cpu", None, "ollama/ollama:0.33.3", {})
+        self.assertEqual((cpu["variant"], cpu["devices"], cpu["gpu"]), ("cpu", [], None)); self.assertEqual(cpu["env"]["OLLAMA_VULKAN"], "0")
+        rocm = self.a.plan(self.GPU, "rocm", 0, "ollama/ollama:0.33.3", {})
+        self.assertEqual((rocm["image"], rocm["devices"], rocm["env"].get("ROCR_VISIBLE_DEVICES")), ("ollama/ollama:rocm", ["/dev/kfd", "/dev/dri"], "0"))
+        back = self.a.plan(self.GPU, "vulkan", 0, "ollama/ollama:rocm", {"NOMAD_OLLAMA_IMAGE": "ollama/ollama:0.33.3"})
+        self.assertEqual((back["image"], back["env"]["GGML_VK_VISIBLE_DEVICES"]), ("ollama/ollama:0.33.3", "0"))
+        cuda = self.a.plan(self.GPU, "cuda", None, "ollama/ollama:0.33.3", {})
+        self.assertEqual((cuda["gpus"], cuda["devices"], cuda["env"]["NVIDIA_VISIBLE_DEVICES"]), ("all", [], "all"))
+        none = self.a.plan({"gpus": [], "ollama": {"variant": "cpu"}}, "vulkan", None, "x/y:1", {})
+        self.assertEqual(none["variant"], "cpu")
+
+    def test_run_args_keep_data_and_replace_gpu_env(self):
+        pl = self.a.plan(self.GPU, "auto", None, "ollama/ollama:0.33.3", {})
+        args = self.a.build_run_args(self.INSPECT, pl)
+        j = " ".join(args)
+        for want in ("--name nomad_ollama", "--restart unless-stopped", "--network project-nomad_default", "-p 11434:11434",
+                     "-v /opt/project-nomad/storage/ollama:/root/.ollama", "--label io.project-nomad.managed=true",
+                     "-e OLLAMA_NO_CLOUD=1", "-e OLLAMA_KV_CACHE_TYPE=q8_0", "-e OLLAMA_VULKAN=1", "--device /dev/dri"):
+            self.assertIn(want, j)
+        self.assertNotIn("NVIDIA_VISIBLE_DEVICES", j); self.assertNotIn("PATH=", j); self.assertNotIn("org.opencontainers", j)
+        self.assertNotIn("0123456789ab", j); self.assertEqual(args[-1], "ollama/ollama:0.33.3")
+
+    def test_log_parsing(self):
+        logs = ('msg="server config" a\nmsg="inference compute" id=cpu library=cpu total="15 GiB"\n'
+                'msg="server config" b\nmsg="inference compute" id=0 library=Vulkan description="AMD Radeon Pro WX 5100 (RADV)" total="8.0 GiB"\n')
+        f = self.a.parse_inference_compute(self.a.current_process_log(logs))
+        self.assertEqual(self.a.backend_from(f)[0], "Vulkan"); self.assertEqual(self.a.backend_from(self.a.parse_inference_compute(logs[:logs.rfind("msg=\"server")]))[0], "cpu")
+
+    def test_model_pick_skips_embedding_models(self):
+        ms = [{"name": "nomic-embed-text:v1.5", "size": 1}, {"name": "llama3.1:8b", "size": 5}, {"name": "tiny:1b", "size": 2}]
+        self.assertEqual(self.a.pick_model(ms, None), "tiny:1b"); self.assertEqual(self.a.pick_model(ms, "llama3.1:8b"), "llama3.1:8b")
+        self.assertIsNone(self.a.pick_model([{"name": "nomic-embed-text", "size": 1}], None))
+
+    def test_request_validation(self):
+        import datetime
+        fresh = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        ok = {"action": "setup", "mode": "vulkan", "gpu": 1, "benchmark": False, "request_id": "r-1", "requested_at": fresh}
+        self.assertEqual(self.a.valid_request(ok, None)[0]["mode"], "vulkan")
+        self.assertEqual(self.a.valid_request(ok, "r-1")[1], "already handled")
+        for k, v in (("mode", "rm -rf"), ("mode", ["cpu"]), ("gpu", 99), ("gpu", "1"), ("gpu", True), ("action", "reboot"), ("benchmark", "yes"),
+                     ("request_id", "a b"), ("requested_at", "2020-01-01T00:00:00.000Z")):
+            bad = dict(ok, **{k: v}); self.assertIsNone(self.a.valid_request(bad, None)[0], (k, v))
+
+    def test_hardware_changed(self):
+        hc = self.a.hardware_changed
+        self.assertEqual(hc(self.GPU, None, False), (False, None))                      # fresh install, no AI yet: nothing to warn about
+        self.assertTrue(hc(self.GPU, None, True)[0])                                    # AI exists but was never set up for this hardware
+        self.assertFalse(hc(self.GPU, {"fingerprint": "abc"}, True)[0])
+        ch = hc(self.GPU, {"fingerprint": "old", "gpu": "NVIDIA Quadro"}, True)
+        self.assertTrue(ch[0]); self.assertIn("NVIDIA Quadro", ch[1])
+
+    # ---- whole runs
+    def test_setup_gpu_success_records_speed_and_clears_banner(self):
+        self.assertEqual(self.a.do_setup("auto", None, True), 0)
+        s = self.state(); r = s["result"]
+        self.assertTrue(s["ok"]); self.assertEqual((r["variant"], r["backend"], r["model"]), ("vulkan", "Vulkan", "llama3.1:8b"))
+        self.assertEqual((r["tok_s"], r["tok_s_cpu"], r["offload_pct"]), (20.0, 4.0, 100))
+        self.assertIn("--device", self.last_run); self.assertFalse(s["hardware_changed"])
+        self.assertEqual(json.load(open(os.path.join(os.environ["NOMAD_AI_STATE"], "configured.json")))["fingerprint"], "abc")
+        self.assertIn(("rm", "-f", "nomad_ollama.old"), self.calls)                     # old container removed only after the new one answered
+        self.assertEqual([x["state"] for x in s["steps"]].count("failed"), 0)
+
+    def test_setup_falls_back_to_cpu_when_gpu_not_found(self):
+        self.gpu_found = False
+        self.assertEqual(self.a.do_setup("auto", None, False), 0)
+        s = self.state(); r = s["result"]
+        self.assertEqual((r["variant"], r["backend"]), ("cpu", "cpu")); self.assertIn("did not find the GPU", r["fallback_reason"])
+        self.assertNotIn("--device", self.last_run)                                     # final container is the CPU one
+        self.assertTrue(any(x["id"] == "fallback" and x["state"] == "ok" for x in s["steps"]))
+
+    def test_failed_recreate_puts_old_container_back(self):
+        self.run_ok = False
+        self.assertEqual(self.a.do_setup("auto", None, False), 1)
+        s = self.state(); self.assertEqual(s["phase"], "failed"); self.assertIn("old one was put back", s["message"])
+        self.assertIn(("rename", "nomad_ollama.old", "nomad_ollama"), self.calls); self.assertIn(("start", "nomad_ollama"), self.calls)
+
+    def test_missing_ollama_container_is_explained(self):
+        self.container = None
+        self.assertEqual(self.a.do_setup("auto", None, False), 1)
+        self.assertIn("Install the AI Assistant", self.state()["message"])
+
+    def test_reboot_needed_stops_cleanly_without_touching_the_container(self):
+        gpu_apply = os.path.join(self.tmp.name, "gpu-apply"); open(gpu_apply, "w").write("#!/bin/sh\n")
+        self.a.GPU_APPLY = gpu_apply
+        hw = os.environ["NOMAD_AI_HWDIR"]
+        self.a.run = lambda cmd, timeout=0, env=None, input=None: (json.dump({"boot_id": self.a.boot_id()}, open(os.path.join(hw, "reboot-needed"), "w")) or (0, "ok"))
+        self.assertEqual(self.a.do_setup("auto", None, False), 0)
+        s = self.state(); self.assertTrue(s["needs_reboot"]); self.assertTrue(s["ok"])
+        self.assertFalse(any(c[0] in ("run", "rename", "stop") for c in self.calls))
+        self.assertTrue(s["reboot_needed"])
+
+    def test_forced_cpu_and_bad_gpu_number(self):
+        self.assertEqual(self.a.do_setup("cpu", None, True), 0)
+        r = self.state()["result"]; self.assertEqual(r["variant"], "cpu"); self.assertNotIn("tok_s_cpu", r); self.assertEqual(r["tok_s"], 20.0)
+        self.assertEqual(self.a.do_setup("auto", 5, False), 1); self.assertIn("no GPU number 5", self.state()["message"])
+
+    def test_boot_flags_unconfigured_hardware_but_changes_nothing(self):
+        self.assertEqual(self.a.cmd_boot(), 0)
+        self.assertTrue(self.state()["hardware_changed"])
+        self.assertFalse(any(c[0] in ("run", "rename", "stop", "rm", "pull") for c in self.calls))
+
+    def test_control_file_replay_and_unknown_action_do_nothing(self):
+        import datetime
+        fresh = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        ctl = os.path.join(os.environ["NOMAD_AI_STATE"], "control.json")
+        json.dump({"action": "setup", "mode": "auto", "gpu": None, "benchmark": False, "request_id": "q1", "requested_at": fresh}, open(ctl, "w"))
+        self.assertEqual(self.a.cmd_apply(), 0)
+        n = len(self.calls); self.assertEqual(self.a.cmd_apply(), 0); self.assertEqual(len(self.calls), n)   # same id again: ignored
+        json.dump({"action": "format", "request_id": "q2", "requested_at": fresh}, open(ctl, "w"))
+        self.assertEqual(self.a.cmd_apply(), 1); self.assertEqual(len(self.calls), n)
+
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

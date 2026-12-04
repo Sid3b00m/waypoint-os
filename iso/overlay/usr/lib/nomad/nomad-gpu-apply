@@ -83,6 +83,12 @@ printf '{"variant":"%s","package":"%s","loaded":%s,"version":"%s","gpu_memory":"
   "$NOMAD_OLLAMA_VARIANT" "${NOMAD_NVIDIA_DRIVER:-in-kernel}" "$drv_loaded" "$drv_ver" "$gpu_mem" "$(date -Is)" \
   > "$NOMAD_STATE/hw/driver.json.tmp" && mv "$NOMAD_STATE/hw/driver.json.tmp" "$NOMAD_STATE/hw/driver.json"
 
+# tell the Command Center's "AI hardware" page (nomad-ai) that this boot needs a restart before the GPU works
+if [[ $REBOOT == 1 ]]; then
+  mkdir -p "$NOMAD_STATE/hw"
+  printf '{"boot_id":"%s","reason":"gpu driver or kernel settings changed","time":"%s"}\n' "$(cat /proc/sys/kernel/random/boot_id)" "$(date -Is)" > "$NOMAD_STATE/hw/reboot-needed"
+fi
+
 # --- one guarded reboot per hardware fingerprint --------------------------------------------------
 if [[ $REBOOT == 1 ]]; then
   flag=$NOMAD_STATE/rebooted-for-$NOMAD_GPU_FINGERPRINT

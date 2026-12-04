@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, rename, stat, writeFile } from 'fs/promises'
 import { dirname, join, resolve } from 'path'
 import { SERVICE_NAMES } from '../../constants/service_names.js'
 import { BOOKS_INBOX_STORAGE_PATH, LIBRARY_PACKS_STORAGE_PATH } from '../utils/fs.js'
+import { AiHardwareService } from './ai_hardware_service.js'
 import {
   DTMF_COMMANDS,
   RADIO_PRESETS,
@@ -271,13 +272,14 @@ export class WaypointService {
 
   // ------------------------------------------------------------------------------ overview
   async overview() {
-    const [hardware, library, firstBoot, radio, hotspot, buildEnv] = await Promise.all([
+    const [hardware, library, firstBoot, radio, hotspot, buildEnv, ai] = await Promise.all([
       this.hardware(),
       this.library(),
       this.firstBoot(),
       this.radioStatus(),
       this.hotspotStatus(),
       this.text(this.p('build.env')),
+      new AiHardwareService().banner(),
     ])
     return {
       brand: { name: WAYPOINT_NAME, tagline: WAYPOINT_TAGLINE, isoVersion: isoVersion(buildEnv) },
@@ -287,6 +289,7 @@ export class WaypointService {
       firstBoot,
       radio,
       hotspot,
+      ai,
     }
   }
 }

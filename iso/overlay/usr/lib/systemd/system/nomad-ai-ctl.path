@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for AI hardware setup requests from the Command Center
+
+[Path]
+PathChanged=/var/lib/nomad/ai/control.json
+
+[Install]
+WantedBy=multi-user.target

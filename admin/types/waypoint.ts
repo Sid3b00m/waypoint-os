@@ -45,4 +45,14 @@ export type WaypointOverview = {
   firstBoot: FirstBootSummary & { available: boolean }
   radio: RadioStatus
   hotspot: HotspotStatus
+  ai: {
+    hostControl: boolean
+    available: boolean
+    hardwareChanged: boolean
+    reason: string | null
+    running: boolean
+    rebootNeeded: boolean
+    backend: string | null
+    gpu: string | null
+  }
 }

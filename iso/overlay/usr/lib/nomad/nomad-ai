@@ -1,0 +1,678 @@
+#!/usr/bin/env python3
+"""Waypoint OS AI hardware helper (host side): re-detect the GPU and point Ollama at it.
+
+The Command Center container never gets host root. It only writes
+  /var/lib/nomad/ai/control.json = {"action": "setup"|"refresh", "mode": "auto"|"cpu"|"vulkan"|"rocm"|"cuda",
+                                    "gpu": null|0..15, "benchmark": bool, "request_id", "requested_at"}
+and reads state.json / apply.log from the same directory. nomad-ai-ctl.path notices control.json and runs
+`nomad-ai apply`, which accepts only those fields (whitelisted words and small integers, never passed to a shell),
+only when the request is fresh (<2 min) and not used before.
+
+  nomad-ai boot      every boot (after hardware detection): compare the GPU set with the one AI was last set up for;
+                     if it differs, set hardware_changed so the dashboard shows "New hardware detected - set up AI".
+                     It never reconfigures anything by itself: a driver install can need a reboot, and swapping cards
+                     on a bench must not silently rebuild the AI container.
+  nomad-ai apply     act on control.json (path unit)
+  nomad-ai status    refresh state.json now (read-only: no changes to the machine)
+  nomad-ai setup [--mode M] [--gpu N] [--no-benchmark]   run the same setup from a terminal
+
+Setup = re-run nomad-hwdetect -> nomad-gpu-apply (kernel params, NVIDIA driver + container toolkit; same logic as at
+first boot, no auto-reboot) -> recreate the Ollama container with the right image / devices / env (the old one is kept
+until the new one answers, and put back if it does not) -> check the GPU is really used -> benchmark GPU vs CPU ->
+fall back to CPU, with the reason, if the GPU cannot be used.
+
+Env for tests: NOMAD_AI_STATE, NOMAD_AI_HWDIR, NOMAD_AI_GPUENV, NOMAD_AI_DOCKER (docker binary), NOMAD_AI_OLLAMA_URL
+"""
+import json, os, re, subprocess, sys, time, calendar, urllib.request, urllib.error
+
+STATE_DIR = os.environ.get("NOMAD_AI_STATE", "/var/lib/nomad/ai")
+HW_DIR = os.environ.get("NOMAD_AI_HWDIR", "/var/lib/nomad/hw")
+GPU_ENV = os.environ.get("NOMAD_AI_GPUENV", "/etc/nomad/gpu.env")
+DOCKER = os.environ.get("NOMAD_AI_DOCKER", "docker")
+OLLAMA_URL = os.environ.get("NOMAD_AI_OLLAMA_URL", "http://127.0.0.1:11434")
+HWDETECT = "/usr/lib/nomad/hwdetect/nomad-hwdetect"
+GPU_APPLY = "/usr/lib/nomad/nomad-gpu-apply"
+CONTAINER = "nomad_ollama"
+MODES = ("auto", "cpu", "vulkan", "rocm", "cuda")
+MAX_AGE_S = 120
+# env vars this tool decides; everything else on the old container is carried over
+MANAGED_ENV = {"PATH", "LD_LIBRARY_PATH", "NVIDIA_DRIVER_CAPABILITIES", "NVIDIA_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES",
+               "HSA_OVERRIDE_GFX_VERSION", "OLLAMA_VULKAN", "GGML_VK_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES",
+               "HIP_VISIBLE_DEVICES", "OLLAMA_IGPU_ENABLE", "GPU_DEVICE_ORDINAL"}
+BENCH_PROMPT = "Explain in three short sentences how a magnetic compass works."
+
+
+def p(*a):
+    return os.path.join(STATE_DIR, *a)
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=1)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def log(msg):
+    line = f"[{time.strftime('%T')}] {msg}"
+    print(line, file=sys.stderr, flush=True)
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(p("apply.log"), "a") as f:
+            f.write(line + "\n")
+        # keep the log small
+        if os.path.getsize(p("apply.log")) > 200_000:
+            with open(p("apply.log")) as f:
+                tail = f.readlines()[-800:]
+            with open(p("apply.log"), "w") as f:
+                f.writelines(tail)
+    except OSError:
+        pass
+
+
+def run(cmd, timeout=120, env=None, input=None):
+    """Run a command (argument list, never a shell). Returns (rc, combined output)."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, input=input)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except subprocess.TimeoutExpired:
+        return 124, f"timed out after {timeout}s"
+    except OSError as e:
+        return 127, str(e)
+
+
+def docker(*args, timeout=120):
+    return run([DOCKER, *args], timeout=timeout)
+
+
+def http(method, path, body=None, timeout=10):
+    req = urllib.request.Request(OLLAMA_URL + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode() or "null")
+
+
+# --------------------------------------------------------------------------------------------- state
+class State:
+    """state.json: everything the dashboard shows. Written atomically after every change."""
+
+    def __init__(self):
+        self.d = read_json(p("state.json"), {}) or {}
+
+    def save(self):
+        self.d["updated"] = now()
+        write_json(p("state.json"), self.d)
+
+    def step(self, sid, label, st, detail=""):
+        steps = self.d.setdefault("steps", [])
+        for s in steps:
+            if s["id"] == sid:
+                s.update(label=label, state=st, detail=detail)
+                break
+        else:
+            steps.append({"id": sid, "label": label, "state": st, "detail": detail})
+        self.save()
+        log(f"[{st}] {label}" + (f": {detail}" if detail else ""))
+
+
+# --------------------------------------------------------------------------------------------- hardware
+def load_gpu_env(path=None):
+    out = {}
+    try:
+        for line in open(path or GPU_ENV):
+            m = re.match(r'^([A-Z_]+)=("?)(.*)\2$', line.strip())
+            if m:
+                out[m.group(1)] = m.group(3)
+    except OSError:
+        pass
+    return out
+
+
+def detect():
+    """Fresh detection (same code as every boot). Falls back to the last boot's gpu.json when the tool is missing."""
+    if os.path.exists(HWDETECT):
+        rc, out = run([HWDETECT, "gpu", "--write"], timeout=60)
+        log(out.strip() or f"hwdetect rc={rc}")
+    return read_json(os.path.join(HW_DIR, "gpu.json"), {}) or {}
+
+
+def gpu_list(gpu_json):
+    """The GPUs the page shows, in a stable order, with whether each can run AI."""
+    out = []
+    for i, g in enumerate(gpu_json.get("gpus") or []):
+        out.append({"index": i, "slot": g.get("slot"), "name": g.get("name") or f"{g.get('vendor','')} {g.get('family','')}".strip(),
+                    "vendor": g.get("vendor"), "family": g.get("family"), "generation": g.get("generation"),
+                    "pci_id": g.get("pci_id"), "gfx": g.get("gfx"), "compute": g.get("compute"),
+                    "discrete": g.get("discrete", True), "notes": g.get("notes") or [],
+                    "usable": g.get("compute") in ("cuda", "rocm", "vulkan")})
+    return out
+
+
+def pick_gpu(gpu_json, mode, index):
+    """The GPU the plan is built for (or None for CPU)."""
+    gpus = gpu_list(gpu_json)
+    if index is not None:
+        return next((g for g in gpus if g["index"] == index), None)
+    prim = (gpu_json.get("primary") or {}).get("slot")
+    return next((g for g in gpus if g["slot"] == prim), gpus[0] if gpus else None)
+
+
+def plan(gpu_json, mode, index, current_image, env_file):
+    """Decide variant, image, devices and env for the Ollama container. Pure function (unit tested)."""
+    g = pick_gpu(gpu_json, mode, index)
+    if mode == "auto":
+        if index is None:
+            variant = (gpu_json.get("ollama") or {}).get("variant") or "cpu"
+        else:
+            variant = g["compute"] if g and g["usable"] else "cpu"
+    else:
+        variant = mode
+    if variant != "cpu" and g is None:
+        variant = "cpu"                      # no GPU in the machine at all
+    cur = current_image or ""
+    rocm_tag = cur.endswith(":rocm") or cur.endswith("-rocm")
+    base = cur or env_file.get("NOMAD_OLLAMA_IMAGE") or "ollama/ollama:latest"
+    if rocm_tag and variant != "rocm":       # leaving ROCm: go back to the standard image
+        envimg = env_file.get("NOMAD_OLLAMA_IMAGE") or ""
+        base = envimg if envimg and not envimg.endswith("rocm") else "ollama/ollama:latest"
+    env, devices, gpus, notes = {}, [], None, []
+    if variant == "vulkan":
+        env["OLLAMA_VULKAN"] = "1"; devices = ["/dev/dri"]
+        if index is not None:
+            env["GGML_VK_VISIBLE_DEVICES"] = str(index)
+    elif variant == "rocm":
+        base = "ollama/ollama:rocm"
+        devices = ["/dev/kfd", "/dev/dri"]
+        override = (gpu_json.get("ollama") or {}).get("env") or []
+        for e in override:
+            if e.startswith("HSA_OVERRIDE_GFX_VERSION="):
+                env["HSA_OVERRIDE_GFX_VERSION"] = e.split("=", 1)[1]
+        if index is not None:
+            env["ROCR_VISIBLE_DEVICES"] = str(index)
+    elif variant == "cuda":
+        gpus = "all"
+        env["NVIDIA_DRIVER_CAPABILITIES"] = "compute,utility"
+        env["NVIDIA_VISIBLE_DEVICES"] = str(index) if index is not None else "all"
+    else:
+        variant = "cpu"
+        env["OLLAMA_VULKAN"] = "0"
+    return {"variant": variant, "image": base, "devices": devices, "gpus": gpus, "env": env,
+            "gpu": g["name"] if g and variant != "cpu" else None, "gpu_index": g["index"] if g else None, "notes": notes}
+
+
+def build_run_args(insp, pl):
+    """docker run arguments that recreate the container described by `docker inspect` with the plan applied."""
+    c, h = insp["Config"], insp["HostConfig"]
+    a = ["run", "-d", "--name", CONTAINER]
+    rp = (h.get("RestartPolicy") or {}).get("Name") or "unless-stopped"
+    a += ["--restart", rp if rp != "no" else "unless-stopped"]
+    nets = list((insp.get("NetworkSettings") or {}).get("Networks") or {})
+    if nets:
+        a += ["--network", nets[0]]
+        for al in ((insp["NetworkSettings"]["Networks"][nets[0]] or {}).get("Aliases") or []):
+            if al and not re.fullmatch(r"[0-9a-f]{12}", al) and al != CONTAINER:
+                a += ["--network-alias", al]
+    for port, binds in (h.get("PortBindings") or {}).items():
+        cport = port.split("/")[0]; proto = port.split("/")[1] if "/" in port else "tcp"
+        for b in binds or []:
+            hp = b.get("HostPort") or cport
+            hip = b.get("HostIp")
+            a += ["-p", (f"{hip}:" if hip else "") + f"{hp}:{cport}" + ("" if proto == "tcp" else f"/{proto}")]
+    for b in h.get("Binds") or []:
+        a += ["-v", b]
+    for k, v in (c.get("Labels") or {}).items():
+        if not k.startswith("org.opencontainers."):
+            a += ["--label", f"{k}={v}"]
+    for e in c.get("Env") or []:
+        k = e.split("=", 1)[0]
+        if k not in MANAGED_ENV:
+            a += ["-e", e]
+    for k, v in pl["env"].items():
+        a += ["-e", f"{k}={v}"]
+    for d in pl["devices"]:
+        a += ["--device", d]
+    if pl["gpus"]:
+        a += ["--gpus", pl["gpus"]]
+    a.append(pl["image"])
+    return a
+
+
+# --------------------------------------------------------------------------------------------- ollama probing
+def inspect_container(name=CONTAINER):
+    rc, out = docker("inspect", name)
+    if rc != 0:
+        return None
+    try:
+        return json.loads(out)[0]
+    except (ValueError, IndexError):
+        return None
+
+
+def parse_inference_compute(logs):
+    """Last 'inference compute' lines of an Ollama log -> [{library, name, description, total}]. cpu line = no GPU."""
+    found = []
+    for line in logs.splitlines():
+        if "inference compute" not in line:
+            continue
+        lib = re.search(r"library=(\S+)", line)
+        desc = re.search(r'description="([^"]*)"', line)
+        tot = re.search(r'total="([^"]*)"', line)
+        found.append({"library": lib.group(1) if lib else "?", "description": desc.group(1) if desc else "",
+                      "total": tot.group(1) if tot else ""})
+    return found
+
+
+def current_process_log(logs):
+    """The part of an Ollama log written since its last start ('server config' is its first line)."""
+    i = logs.rfind('msg="server config"')
+    return logs[i:] if i >= 0 else logs
+
+
+def backend_from(found):
+    gpus = [f for f in found if f["library"].lower() != "cpu"]
+    if not gpus:
+        return "cpu", None
+    return gpus[0]["library"], gpus[0]
+
+
+def pick_model(models, preferred):
+    names = [m.get("name") or m.get("model") for m in models or []]
+    names = [n for n in names if n and "embed" not in n]
+    if preferred and preferred in names:
+        return preferred
+    sized = sorted((m for m in (models or []) if (m.get("name") or "") in names), key=lambda m: m.get("size") or 0)
+    return sized[0]["name"] if sized else None
+
+
+def bench(model, cpu=False, num_predict=64):
+    opts = {"num_predict": num_predict, "temperature": 0, "seed": 1}
+    if cpu:
+        opts["num_gpu"] = 0
+    r = http("POST", "/api/generate", {"model": model, "prompt": BENCH_PROMPT, "stream": False, "options": opts}, timeout=900)
+    n, ns = r.get("eval_count") or 0, r.get("eval_duration") or 0
+    return {"tok_s": round(n / (ns / 1e9), 2) if n and ns else None, "tokens": n, "load_s": round((r.get("load_duration") or 0) / 1e9, 1)}
+
+
+def wait_ready(seconds=120):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            http("GET", "/api/tags", timeout=4)
+            return True
+        except (urllib.error.URLError, OSError, ValueError):
+            time.sleep(2)
+    return False
+
+
+def ollama_info():
+    """Current container + models, for the page. Read-only."""
+    insp = inspect_container()
+    info = {"exists": insp is not None, "running": False, "image": None, "devices": [], "gpu_flag": False, "models": [], "loaded": [],
+            "backend": None, "backend_detail": None, "env": {}}
+    if not insp:
+        return info
+    h, c = insp["HostConfig"], insp["Config"]
+    info.update(running=bool(insp["State"].get("Running")), image=c.get("Image"),
+                devices=[d.get("PathOnHost") for d in (h.get("Devices") or [])],
+                gpu_flag=bool(h.get("DeviceRequests")))
+    info["env"] = {e.split("=", 1)[0]: e.split("=", 1)[1] for e in c.get("Env") or []
+                   if e.split("=", 1)[0] in ("OLLAMA_VULKAN", "HSA_OVERRIDE_GFX_VERSION", "GGML_VK_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES")}
+    if info["running"]:
+        rc, logs = docker("logs", "--tail", "400", CONTAINER)
+        found = parse_inference_compute(current_process_log(logs))
+        if found:
+            info["backend"], info["backend_detail"] = backend_from(found)
+        try:
+            info["models"] = [{"name": m.get("name"), "size": m.get("size")} for m in (http("GET", "/api/tags", timeout=5) or {}).get("models", [])]
+            info["loaded"] = [{"name": m.get("name"), "size": m.get("size"), "size_vram": m.get("size_vram")}
+                              for m in (http("GET", "/api/ps", timeout=5) or {}).get("models", [])]
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+    return info
+
+
+def boot_id():
+    try:
+        return open("/proc/sys/kernel/random/boot_id").read().strip()
+    except OSError:
+        return ""
+
+
+def refresh(st, gpu_json=None, detect_now=False):
+    gj = gpu_json or (detect() if detect_now else read_json(os.path.join(HW_DIR, "gpu.json"), {}) or {})
+    configured = read_json(p("configured.json"))
+    info = ollama_info()
+    gpus = gpu_list(gj)
+    changed, why = hardware_changed(gj, configured, info["exists"])
+    st.d.update(version=1, gpus=gpus, detected_fingerprint=gj.get("fingerprint"), recommended=(gj.get("ollama") or {}).get("variant"),
+                recommended_model=gj.get("default_model"), warnings=gj.get("warnings") or [], ollama=info, configured=configured,
+                hardware_changed=changed, hardware_changed_reason=why, override=read_json(p("override.json")),
+                host_boot_id=boot_id())
+    rb = read_json(os.path.join(HW_DIR, "reboot-needed"))
+    st.d["reboot_needed"] = bool(rb) and (rb.get("boot_id") == boot_id() if isinstance(rb, dict) else False)
+    st.save()
+    return st
+
+
+def hardware_changed(gj, configured, container_exists):
+    fp = gj.get("fingerprint")
+    if not fp:
+        return False, None
+    if not configured:
+        if container_exists:
+            return True, "AI has not been set up for the hardware in this machine yet."
+        return False, None
+    if configured.get("fingerprint") != fp:
+        prev = configured.get("gpu") or "the previous graphics card"
+        return True, f"The graphics hardware changed since AI was set up (it was set up for {prev})."
+    return False, None
+
+
+# --------------------------------------------------------------------------------------------- setup
+def recreate(insp, pl, st):
+    """Replace nomad_ollama; keep the old container until the new one answers, restore it otherwise."""
+    old = f"{CONTAINER}.old"
+    docker("rm", "-f", old)
+    if docker("stop", "-t", "20", CONTAINER, timeout=60)[0] != 0:
+        pass
+    rc, out = docker("rename", CONTAINER, old)
+    if rc != 0:
+        return False, f"could not rename the old container: {out.strip()[:200]}"
+    args = build_run_args(insp, pl)
+    log("docker " + " ".join(args))
+    rc, out = docker(*args, timeout=300)
+    ok = rc == 0 and wait_ready(120)
+    if not ok:
+        reason = out.strip()[-300:] if rc != 0 else "the new container did not answer on port 11434"
+        docker("rm", "-f", CONTAINER)
+        docker("rename", old, CONTAINER)
+        docker("start", CONTAINER)
+        return False, reason
+    docker("rm", "-f", old)
+    return True, ""
+
+
+def do_setup(mode, index, do_bench):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    st = State()
+    st.d.update(phase="running", ok=None, message="", started=now(), finished=None, steps=[], needs_reboot=False,
+                request={"mode": mode, "gpu": index, "benchmark": do_bench}, result=None)
+    st.save()
+    try:
+        res = _setup(st, mode, index, do_bench)
+        st.d.update(phase="done", ok=True, finished=now(), result=res, message=res.get("summary", "Done."))
+    except SetupError as e:
+        st.d.update(phase="done" if e.soft else "failed", ok=bool(e.soft), finished=now(), message=str(e),
+                    needs_reboot=e.reboot, result=e.result)
+        log(f"stopped: {e}")
+    except Exception as e:  # never leave the page spinning
+        st.d.update(phase="failed", ok=False, finished=now(), message=f"Unexpected error: {e}")
+        log(f"error: {e!r}")
+    st.save()
+    refresh(st)
+    return 0 if st.d.get("ok") else 1
+
+
+class SetupError(Exception):
+    def __init__(self, msg, soft=False, reboot=False, result=None):
+        super().__init__(msg)
+        self.soft, self.reboot, self.result = soft, reboot, result
+
+
+def _setup(st, mode, index, do_bench):
+    st.step("detect", "Detecting graphics hardware", "running")
+    gj = detect()
+    gpus = gpu_list(gj)
+    if not gj:
+        raise SetupError("Hardware detection produced no result.")
+    if index is not None and not any(g["index"] == index for g in gpus):
+        raise SetupError(f"There is no GPU number {index} in this machine.")
+    names = ", ".join(g["name"] for g in gpus) or "no GPU"
+    st.step("detect", "Detecting graphics hardware", "ok", names)
+
+    env_file = load_gpu_env()
+    insp = inspect_container()
+    if insp is None:
+        raise SetupError("The Ollama container does not exist yet. Install the AI Assistant from the Apps page first, then run this again.")
+    pl = plan(gj, mode, index, insp["Config"]["Image"], env_file)
+    st.d["plan"] = pl
+    st.step("plan", "Choosing the AI backend", "ok",
+            f"{pl['variant'].upper() if pl['variant']!='cpu' else 'CPU'}" + (f" on {pl['gpu']}" if pl["gpu"] else "") + f" ({pl['image']})")
+
+    st.step("drivers", "Preparing drivers and kernel settings", "running")
+    try:
+        os.remove(os.path.join(HW_DIR, "reboot-needed"))
+    except OSError:
+        pass
+    if os.path.exists(GPU_APPLY):
+        env = dict(os.environ, NOMAD_AUTO_REBOOT="0")
+        if mode != "auto":
+            env["NOMAD_GPU_OVERRIDE"] = mode
+        rc, out = run([GPU_APPLY], timeout=2700, env=env)
+        for l in out.strip().splitlines()[-12:]:
+            log("  " + l)
+        gj = read_json(os.path.join(HW_DIR, "gpu.json"), gj)
+    rb = read_json(os.path.join(HW_DIR, "reboot-needed"))
+    if isinstance(rb, dict) and rb.get("boot_id") == boot_id():
+        st.step("drivers", "Preparing drivers and kernel settings", "needs-reboot", "A driver or kernel setting only takes effect after a restart")
+        raise SetupError("A driver change was installed. Restart the machine, then press the button again to finish setting up AI.",
+                         soft=True, reboot=True)
+    st.step("drivers", "Preparing drivers and kernel settings", "ok")
+
+    st.step("container", "Reconfiguring the Ollama container", "running")
+    if pl["image"] != insp["Config"]["Image"]:
+        rc, out = docker("image", "inspect", pl["image"])
+        if rc != 0:
+            st.step("container", "Reconfiguring the Ollama container", "running", f"downloading {pl['image']} (large)")
+            rc, out = docker("pull", pl["image"], timeout=3600)
+            if rc != 0:
+                raise SetupError(f"Could not download {pl['image']}: {out.strip()[-200:]}")
+    ok, why = recreate(insp, pl, st)
+    if not ok:
+        raise SetupError(f"Could not recreate the Ollama container ({why}). The old one was put back.")
+    st.step("container", "Reconfiguring the Ollama container", "ok", pl["image"])
+
+    st.step("verify", "Checking the AI really runs on the chosen device", "running")
+    info = ollama_info()
+    model = pick_model(info["models"], env_file.get("NOMAD_DEFAULT_MODEL"))
+    result = {"mode": mode, "variant": pl["variant"], "gpu": pl["gpu"], "model": model, "image": pl["image"]}
+    time.sleep(2)
+    rc, logs = docker("logs", "--tail", "300", CONTAINER)
+    found = parse_inference_compute(current_process_log(logs))
+    backend, detail = backend_from(found)
+    reason = None
+    if pl["variant"] != "cpu":
+        if backend == "cpu":
+            reason = "Ollama started but did not find the GPU: " + _gpu_log_hint(logs)
+        elif model:
+            try:
+                http("POST", "/api/generate", {"model": model, "prompt": "hi", "stream": False, "options": {"num_predict": 4}}, timeout=600)
+                loaded = (http("GET", "/api/ps", timeout=5) or {}).get("models", [])
+                m = next((x for x in loaded if x.get("name") == model), loaded[0] if loaded else None)
+                if m:
+                    size, vram = m.get("size") or 0, m.get("size_vram") or 0
+                    result["offload_pct"] = round(100 * vram / size) if size else None
+                    if size and vram == 0:
+                        reason = "the model loaded entirely into system memory (no GPU layers)"
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                reason = f"the test request failed: {e}"
+        else:
+            result["note"] = "No model installed yet, so offload could not be measured."
+    result["backend"] = backend if reason is None else "cpu"
+    if detail:
+        result["backend_name"] = detail["description"] or detail["library"]
+        result["vram"] = detail["total"]
+    if reason:
+        st.step("verify", "Checking the AI really runs on the chosen device", "failed", reason)
+        result["fallback_reason"] = reason
+        log("falling back to CPU: " + reason)
+        st.step("fallback", "Falling back to CPU", "running")
+        cpl = plan(gj, "cpu", None, insp["Config"]["Image"], env_file)
+        insp2 = inspect_container() or insp
+        ok, why = recreate(insp2, cpl, st)
+        if not ok:
+            raise SetupError(f"The GPU could not be used ({reason}) and the CPU fallback also failed ({why}).")
+        st.step("fallback", "Falling back to CPU", "ok", reason)
+        result.update(variant="cpu", backend="cpu", gpu=None)
+    else:
+        label = result.get("backend_name") or ""
+        st.step("verify", "Checking the AI really runs on the chosen device", "ok",
+                f"{result['backend']}" + (f" - {label}" if label else "") +
+                (f", {result['offload_pct']}% of the model on the GPU" if result.get("offload_pct") is not None else ""))
+
+    if do_bench and model:
+        st.step("bench", "Speed test", "running", model)
+        try:
+            gpu_run = bench(model)
+            result["tok_s"] = gpu_run["tok_s"]
+            if result["variant"] != "cpu":
+                cpu_run = bench(model, cpu=True)
+                result["tok_s_cpu"] = cpu_run["tok_s"]
+            st.step("bench", "Speed test", "ok",
+                    f"{result['tok_s']} tok/s" + (f" on {result['backend']}" if result["variant"] != "cpu" else " on CPU") +
+                    (f" vs {result['tok_s_cpu']} tok/s on CPU" if result.get("tok_s_cpu") else ""))
+            http("POST", "/api/generate", {"model": model, "keep_alive": 0}, timeout=30)
+        except Exception as e:
+            st.step("bench", "Speed test", "failed", str(e)[:200])
+    elif do_bench:
+        st.step("bench", "Speed test", "skipped", "no model installed")
+
+    result["summary"] = _summary(result)
+    save = dict(result, fingerprint=gj.get("fingerprint"), configured_at=now())
+    write_json(p("configured.json"), save)
+    return result
+
+
+def _summary(r):
+    if r["variant"] == "cpu":
+        base = "AI runs on the CPU."
+        if r.get("fallback_reason"):
+            base += f" The GPU could not be used: {r['fallback_reason']}."
+    else:
+        base = f"AI runs on {r.get('gpu') or 'the GPU'} using {r['backend']}."
+    if r.get("tok_s"):
+        base += f" {r['tok_s']} tokens/s"
+        if r.get("tok_s_cpu"):
+            base += f" (CPU: {r['tok_s_cpu']})"
+        base += "."
+    return base
+
+
+def _gpu_log_hint(logs):
+    lines = [l for l in logs.splitlines() if re.search(r"fail|error|no .*gpu|unsupported|discovery", l, re.I)]
+    return (lines[-1][-220:] if lines else "no GPU was reported in the Ollama log")
+
+
+# --------------------------------------------------------------------------------------------- entry points
+def valid_request(c, consumed):
+    if not isinstance(c, dict):
+        return None, "control.json is not an object"
+    rid = c.get("request_id")
+    if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,64}", rid):
+        return None, "bad request_id"
+    if rid == consumed:
+        return None, "already handled"
+    try:
+        t = calendar.timegm(time.strptime(str(c.get("requested_at"))[:19], "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        return None, "bad requested_at"
+    if abs(time.time() - t) > MAX_AGE_S:
+        return None, "stale request"
+    action, mode, gpu, bench_ = c.get("action"), c.get("mode", "auto"), c.get("gpu"), c.get("benchmark", True)
+    if action not in ("setup", "refresh"):
+        return None, "unknown action"
+    if not isinstance(mode, str) or mode not in MODES:
+        return None, "unknown mode"
+    if gpu is not None and (isinstance(gpu, bool) or not isinstance(gpu, int) or not 0 <= gpu <= 15):
+        return None, "bad gpu number"
+    if not isinstance(bench_, bool):
+        return None, "bad benchmark flag"
+    return {"request_id": rid, "action": action, "mode": mode, "gpu": gpu, "benchmark": bench_}, ""
+
+
+def cmd_apply():
+    c = read_json(p("control.json"))
+    consumed = read_json(p(".consumed"), {}).get("request_id") if read_json(p(".consumed")) else None
+    req, why = valid_request(c, consumed)
+    if not req:
+        if why != "already handled":
+            log(f"refused control request: {why}")
+            st = State(); st.d["last_refused"] = {"reason": why, "time": now()}; st.save()
+        return 0 if why == "already handled" else 1
+    write_json(p(".consumed"), {"request_id": req["request_id"], "time": now()}, 0o600)
+    if req["action"] == "refresh":
+        refresh(State(), detect_now=True)
+        return 0
+    try:
+        os.remove(p("apply.log"))
+    except OSError:
+        pass
+    ov = {"mode": req["mode"], "gpu": req["gpu"], "set": now()}
+    if req["mode"] == "auto" and req["gpu"] is None:
+        try:
+            os.remove(p("override.json"))
+        except OSError:
+            pass
+    else:
+        write_json(p("override.json"), ov)
+    return do_setup(req["mode"], req["gpu"], req["benchmark"])
+
+
+def cmd_boot():
+    st = State()
+    # a run interrupted by a reboot must not stay "running" forever
+    if st.d.get("phase") == "running":
+        st.d.update(phase="failed", ok=False, message="Interrupted by a restart.")
+    refresh(st)
+    if st.d.get("hardware_changed"):
+        log("hardware changed: " + str(st.d.get("hardware_changed_reason")))
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "apply":
+        return cmd_apply()
+    if cmd == "boot":
+        return cmd_boot()
+    if cmd == "status":
+        st = refresh(State(), detect_now=False)
+        print(json.dumps({k: st.d.get(k) for k in ("hardware_changed", "recommended", "gpus", "configured")}, indent=1))
+        return 0
+    if cmd == "setup":
+        mode, gpu, b = "auto", None, True
+        a = argv[2:]
+        while a:
+            x = a.pop(0)
+            if x == "--mode" and a:
+                mode = a.pop(0)
+            elif x == "--gpu" and a:
+                gpu = int(a.pop(0))
+            elif x == "--no-benchmark":
+                b = False
+        if mode not in MODES:
+            print("mode must be one of " + ", ".join(MODES), file=sys.stderr)
+            return 2
+        return do_setup(mode, gpu, b)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

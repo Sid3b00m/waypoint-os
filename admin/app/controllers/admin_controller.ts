@@ -1,11 +1,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { AdminService } from '#services/admin_service'
+import { AiHardwareService } from '#services/ai_hardware_service'
 import { ADMIN_COOKIE, adminCookieFrom, adminSessions, isLocalAddress, SESSION_MAX_MS } from '../utils/admin_auth.js'
 import { isSameOriginRequest } from '../utils/waypoint.js'
 
 /** Admin & Power page, admin login/logout, Shutdown/Reboot. The browser terminal is proxied in providers/admin_terminal_provider.ts. */
 export default class AdminController {
   private svc = new AdminService()
+  private ai = new AiHardwareService()
 
   private sameOrigin({ request }: HttpContext) {
     return isSameOriginRequest({
@@ -58,5 +60,35 @@ export default class AdminController {
     if (!adminSessions.check(this.token(ctx))) return ctx.response.status(401).send({ ok: false, message: 'Admin sign-in required.' })
     const res = await this.svc.requestPower(ctx.request.body(), ctx.request.ip())
     return ctx.response.status(res.code).send(res)
+  }
+
+  // ------------------------------------------------------------------------- Settings > AI hardware
+  async aiPage({ inertia, request }: HttpContext) {
+    const token = adminCookieFrom(request.header('cookie'))
+    const admin = await this.svc.status(token, request.ip())
+    return inertia.render('settings/ai-hardware', { admin, ai: admin.authenticated ? await this.ai.status() : null })
+  }
+
+  async aiStatus(ctx: HttpContext) {
+    ctx.response.header('Cache-Control', 'no-store')
+    if (!isLocalAddress(ctx.request.ip())) return ctx.response.status(403).send({ message: 'Local network only' })
+    if (!adminSessions.check(this.token(ctx))) return ctx.response.status(401).send({ ok: false, message: 'Admin sign-in required.' })
+    return this.ai.status()
+  }
+
+  async aiRequest(ctx: HttpContext, action: 'setup' | 'refresh') {
+    if (!this.sameOrigin(ctx)) return ctx.response.status(403).send({ message: 'Cross-site request refused' })
+    if (!isLocalAddress(ctx.request.ip())) return ctx.response.status(403).send({ message: 'Local network only' })
+    if (!adminSessions.check(this.token(ctx))) return ctx.response.status(401).send({ ok: false, message: 'Admin sign-in required.' })
+    const res = await this.ai.request(action, ctx.request.body(), ctx.request.ip())
+    return ctx.response.status(res.code).send(res)
+  }
+
+  async aiSetup(ctx: HttpContext) {
+    return this.aiRequest(ctx, 'setup')
+  }
+
+  async aiRefresh(ctx: HttpContext) {
+    return this.aiRequest(ctx, 'refresh')
   }
 }

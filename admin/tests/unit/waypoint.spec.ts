@@ -285,3 +285,48 @@ test('admin: power request accepts only reboot/poweroff with confirm', () => {
   for (const bad of [{ action: 'reboot' }, { action: 'halt', confirm: true }, { action: 'reboot; id', confirm: true }, { confirm: true }, null, { action: ['reboot'], confirm: true }])
     assert.equal(validatePowerRequest(bad).ok, false)
 })
+
+// ------------------------------------------------------------------------------------- AI hardware
+import { backendLabel, isRunning, summarizeAiBanner, tailLog, validateAiRequest } from '../../app/utils/ai_hardware.js'
+
+test('ai: request validation only passes whitelisted words and small integers', () => {
+  assert.deepEqual(validateAiRequest({}), { ok: true, request: { mode: 'auto', gpu: null, benchmark: true } })
+  assert.deepEqual(validateAiRequest({ mode: 'vulkan', gpu: 1, benchmark: false }), { ok: true, request: { mode: 'vulkan', gpu: 1, benchmark: false } })
+  assert.deepEqual(validateAiRequest({ mode: 'cpu', gpu: '2' }), { ok: true, request: { mode: 'cpu', gpu: 2, benchmark: true } })
+  for (const bad of [{ mode: 'rm -rf /' }, { mode: ['cpu'] }, { mode: 'CPU' }, { gpu: 16 }, { gpu: -1 }, { gpu: 1.5 }, { gpu: '1; id' }, { benchmark: 'yes' }])
+    assert.equal(validateAiRequest(bad).ok, false, JSON.stringify(bad))
+  assert.equal(validateAiRequest(null).ok, true)
+})
+
+test('ai: running state expires so a dead run does not block the button', () => {
+  const now = Date.parse('2026-12-04T20:00:00Z')
+  assert.equal(isRunning({ phase: 'running', started: '2026-12-04T19:50:00-0000' }, now), true)
+  assert.equal(isRunning({ phase: 'running', started: '2026-12-04T17:00:00+0000' }, now), false)
+  assert.equal(isRunning({ phase: 'done' }, now), false)
+  assert.equal(isRunning(null, now), false)
+})
+
+test('ai: banner summary exposes only what the home page needs', () => {
+  assert.equal(summarizeAiBanner(null).available, false)
+  const b = summarizeAiBanner({
+    hardware_changed: true,
+    hardware_changed_reason: 'The graphics hardware changed',
+    ollama: { backend: 'Vulkan', models: [{ name: 'secret-model' }] },
+    configured: { gpu: 'AMD Radeon Pro WX 5100' },
+    gpus: [{ slot: '0000:01:00.0' }],
+    log: 'x',
+  })
+  assert.deepEqual(Object.keys(b).sort(), ['available', 'backend', 'gpu', 'hardwareChanged', 'reason', 'rebootNeeded', 'running'])
+  assert.equal(b.hardwareChanged, true)
+  assert.equal(b.backend, 'Vulkan')
+  assert.equal(summarizeAiBanner({ needs_reboot: true }).rebootNeeded, true)
+  assert.equal(backendLabel('rocm'), 'AMD ROCm')
+  assert.equal(backendLabel(null), 'unknown')
+})
+
+test('ai: log tail is capped and trims long lines', () => {
+  const t = tailLog(Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n') + '\n' + 'x'.repeat(1000), 10)
+  assert.equal(t.length, 10)
+  assert.equal(t[9].length, 400)
+  assert.deepEqual(tailLog(null), [])
+})

@@ -47,7 +47,7 @@ while read -r u; do [[ -n $u && -f /usr/lib/systemd/system/$u ]] && systemctl en
 # 6. Command Center: mounts + compiled app layered onto the current admin image
 if [[ -f $COMPOSE ]]; then
   cp -a "$COMPOSE" "$BK/compose.yml"
-  for m in "hotspot:/host/hotspot-state" "admin:/host/admin-state" "terminal:/host/terminal-sock"; do
+  for m in "hotspot:/host/hotspot-state" "admin:/host/admin-state" "terminal:/host/terminal-sock" "ai:/host/ai-state"; do
     d=${m%%:*}; tgt=${m#*:}
     if grep -q "/var/lib/nomad/radio:/host/radio-state" "$COMPOSE" && ! grep -q "$tgt" "$COMPOSE"; then
       sed -i "s|^\( *\)- /var/lib/nomad/radio:/host/radio-state.*\$|&\n\1- /var/lib/nomad/$d:$tgt  # Waypoint|" "$COMPOSE"
@@ -84,6 +84,7 @@ fi
 # the ttyd package auto-starts its own loopback-TCP service; we only want our socket-only one
 systemctl disable --now ttyd.service >/dev/null 2>&1 || true; systemctl mask ttyd.service >/dev/null 2>&1 || true
 systemctl restart nomad-terminal.service 2>/dev/null || true
+/usr/lib/nomad/nomad-ai boot || true            # records whether the GPU set changed since AI was set up (changes nothing)
 /usr/lib/nomad/hwdetect/nomad-hwdetect wifi --write || true
 systemctl restart nomad-hotspot.service || true
 systemctl try-restart nomad-portal.service || true

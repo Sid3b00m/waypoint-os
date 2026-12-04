@@ -19,6 +19,7 @@ WAYPOINT_ADMIN_MOUNTS = [
     "/var/lib/nomad/radio:/host/radio-state  # Waypoint Radio page: control.json (enable flag) in, state.json out",
     "/var/lib/nomad/hotspot:/host/hotspot-state  # Waypoint Hotspot page: control.json in, state.json out (password: nomad-dashboard/hotspot.json)",
     "/var/lib/nomad/admin:/host/admin-state  # Waypoint Admin page: Shutdown/Reboot request (control.json) in, state.json out",
+    "/var/lib/nomad/ai:/host/ai-state  # Waypoint Settings > AI hardware: setup request (control.json) in, state.json + apply.log out",
     "/var/lib/nomad/terminal:/host/terminal-sock  # Waypoint Admin page: ttyd Unix socket (browser terminal, behind the admin login)",
 ]
 out, svc = [], None

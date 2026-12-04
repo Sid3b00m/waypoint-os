@@ -24,7 +24,7 @@ cp "$ISO/overlay/etc/nomad/nomad.conf" "$B/nomad.conf.defaults"
 cp "$HERE/install.sh" "$B/install.sh"; chmod 755 "$B/install.sh"
 cp -r "$HERE/hooks" "$B/hooks" 2>/dev/null || true
 printf '%s\n' dnsmasq-base rfkill iw wireless-regdb ttyd > "$B/packages"
-printf '%s\n' nomad-hotspot.service nomad-hotspot-ctl.path nomad-radio-ctl.path nomad-admin-init.service nomad-admin-ctl.path nomad-terminal.service > "$B/enable"
+printf '%s\n' nomad-hotspot.service nomad-hotspot-ctl.path nomad-radio-ctl.path nomad-admin-init.service nomad-admin-ctl.path nomad-terminal.service nomad-ai-boot.service nomad-ai-ctl.path > "$B/enable"
 if [[ $ADMIN == 1 ]]; then
   ( cd "$ROOT/admin" && node ace build >/dev/null )
   tar -C "$ROOT/admin/build" --exclude node_modules --exclude tests -czf "$B/admin-build.tgz" .
