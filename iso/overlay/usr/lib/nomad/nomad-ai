@@ -344,7 +344,7 @@ def ollama_info():
     info["env"] = {e.split("=", 1)[0]: e.split("=", 1)[1] for e in c.get("Env") or []
                    if e.split("=", 1)[0] in ("OLLAMA_VULKAN", "HSA_OVERRIDE_GFX_VERSION", "GGML_VK_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES")}
     if info["running"]:
-        rc, logs = docker("logs", "--tail", "400", CONTAINER)
+        rc, logs = docker("logs", "--tail", "20000", CONTAINER, timeout=60)
         found = parse_inference_compute(current_process_log(logs))
         if found:
             info["backend"], info["backend_detail"] = backend_from(found)
@@ -503,7 +503,7 @@ def _setup(st, mode, index, do_bench):
     model = pick_model(info["models"], env_file.get("NOMAD_DEFAULT_MODEL"))
     result = {"mode": mode, "variant": pl["variant"], "gpu": pl["gpu"], "model": model, "image": pl["image"]}
     time.sleep(2)
-    rc, logs = docker("logs", "--tail", "300", CONTAINER)
+    rc, logs = docker("logs", "--tail", "3000", CONTAINER, timeout=60)
     found = parse_inference_compute(current_process_log(logs))
     backend, detail = backend_from(found)
     reason = None
