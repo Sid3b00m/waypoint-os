@@ -23,6 +23,10 @@ gateway. Install it, plug in a network cable once, and it sets itself up.
 | Radio AI gateway (optional, off by default) | Speech-to-text -> Ollama -> Piper TTS over a radio, DTMF control (`*11` on, `*10` off, `*0` help, `*2` status, `*3` ID, `*99` kill TX, `*98` re-enable), ham (Part 97) and business-band (Part 90) profiles, presets for Baofeng + AIOC/Digirig, CM108, SignaLink, VOX, Raspberry Pi GPIO, Motorola. Runs as the `nomad_radio_gateway` container; configured and switched on/off from the Command Center | [`radio-ai-gateway/`](radio-ai-gateway/README.md), `iso/overlay/usr/lib/nomad/nomad-radio` |
 | Waypoint Command Center | Waypoint OS branding (logo, favicon, GRUB theme, Calamares). Home-screen tiles: **Survival Library** (counts, collections, Add Your Books), **Hardware** (GPU, driver and whether it is loaded, Ollama backend, model, SDRs), **Radio AI Gateway** (status, profile, preset, enable/disable, DTMF cheat sheet, license notice), **First-boot setup** (progress). **Settings > Radio Gateway** writes `/etc/radio-ai-gateway/config.yaml`; **Settings > About** credits Crosstalk Solutions | `admin/app/services/waypoint_service.ts`, `admin/inertia/components/waypoint/`, `admin/inertia/pages/settings/radio.tsx` |
 
+## Planned
+
+- **TAK / ATAK-CIV (CivTAK) support** via OpenTAKServer: phones on the Waypoint hotspot share positions, chat and markers offline. Includes QR enrollment from the Command Center and offline OSM/USGS maps. See [#16](https://github.com/Sid3b00m/waypoint-os/issues/16) and [docs/research/atak-feasibility.md](docs/research/atak-feasibility.md).
+
 ## Build the ISO
 The ISO is about 2 GB, over GitHub's release-asset limit, so build it yourself
 (Debian 13 / Ubuntu 24.04+ host, root, ~40 GB free, Docker for the dashboard image):
