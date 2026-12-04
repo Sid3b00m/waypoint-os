@@ -473,6 +473,13 @@ class AiCtl(unittest.TestCase):
         f = self.a.parse_inference_compute(self.a.current_process_log(logs))
         self.assertEqual(self.a.backend_from(f)[0], "Vulkan"); self.assertEqual(self.a.backend_from(self.a.parse_inference_compute(logs[:logs.rfind("msg=\"server")]))[0], "cpu")
 
+    def test_gpu_names_are_shortened(self):
+        sn = self.a.short_name
+        self.assertEqual(sn("Advanced Micro Devices, Inc. [AMD/ATI] Ellesmere [Radeon Pro WX 5100]", "amd"), "AMD Radeon Pro WX 5100")
+        self.assertEqual(sn("NVIDIA Corporation GP104GL [Quadro P4000]", "nvidia"), "NVIDIA Quadro P4000")
+        self.assertEqual(sn("AMD Radeon Pro WX 5100", "amd"), "AMD Radeon Pro WX 5100")
+        self.assertEqual(sn("", None), "")
+
     def test_model_pick_skips_embedding_models(self):
         ms = [{"name": "nomic-embed-text:v1.5", "size": 1}, {"name": "llama3.1:8b", "size": 5}, {"name": "tiny:1b", "size": 2}]
         self.assertEqual(self.a.pick_model(ms, None), "tiny:1b"); self.assertEqual(self.a.pick_model(ms, "llama3.1:8b"), "llama3.1:8b")

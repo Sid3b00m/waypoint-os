@@ -152,11 +152,21 @@ def detect():
     return read_json(os.path.join(HW_DIR, "gpu.json"), {}) or {}
 
 
+def short_name(name, vendor):
+    """'Advanced Micro Devices, Inc. [AMD/ATI] Ellesmere [Radeon Pro WX 5100]' -> 'AMD Radeon Pro WX 5100'."""
+    m = re.findall(r"\[([^\]]+)\]", name or "")
+    if not m or "/" in m[-1] and len(m) == 1:
+        return name
+    core = m[-1]
+    pre = {"amd": "AMD", "nvidia": "NVIDIA", "intel": "Intel"}.get(vendor or "", "")
+    return core if not pre or core.lower().startswith(pre.lower()) else f"{pre} {core}"
+
+
 def gpu_list(gpu_json):
     """The GPUs the page shows, in a stable order, with whether each can run AI."""
     out = []
     for i, g in enumerate(gpu_json.get("gpus") or []):
-        out.append({"index": i, "slot": g.get("slot"), "name": g.get("name") or f"{g.get('vendor','')} {g.get('family','')}".strip(),
+        out.append({"index": i, "slot": g.get("slot"), "name": short_name(g.get("name"), g.get("vendor")) or f"{g.get('vendor','')} {g.get('family','')}".strip(),
                     "vendor": g.get("vendor"), "family": g.get("family"), "generation": g.get("generation"),
                     "pci_id": g.get("pci_id"), "gfx": g.get("gfx"), "compute": g.get("compute"),
                     "discrete": g.get("discrete", True), "notes": g.get("notes") or [],
