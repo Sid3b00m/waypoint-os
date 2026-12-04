@@ -273,7 +273,7 @@ test('admin: global limiter slows distributed guessing', () => {
 })
 
 test('admin: only local addresses', () => {
-  for (const ok of ['10.42.0.23', '192.168.88.74', '172.18.0.1', '127.0.0.1', '::1', '::ffff:192.168.1.5', '100.100.125.112', 'fe80::1', 'fd12::1'])
+  for (const ok of ['10.42.0.23', '192.168.1.20', '172.18.0.1', '127.0.0.1', '::1', '::ffff:192.168.1.5', '100.100.125.112', 'fe80::1', 'fd12::1'])
     assert.equal(isLocalAddress(ok), true, ok)
   for (const bad of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1', '', undefined])
     assert.equal(isLocalAddress(bad as any), false, String(bad))
