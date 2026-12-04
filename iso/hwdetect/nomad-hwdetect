@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""nomad-hwdetect gpu|sdr [--lspci FILE] [--sysroot DIR] [--write] [--json]
-Writes /var/lib/nomad/hw/{gpu,sdr}.json and (gpu --write) the env file the stack/apply scripts read."""
+"""nomad-hwdetect gpu|sdr|wifi [--lspci FILE] [--iw FILE] [--sysroot DIR] [--write] [--json]
+Writes /var/lib/nomad/hw/{gpu,sdr,wifi}.json and (gpu --write) the env file the stack/apply scripts read."""
 import argparse, json, os, sys, hashlib
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import nomad_hw as hw
@@ -64,8 +64,8 @@ def branches():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["gpu", "sdr"])
-    ap.add_argument("--lspci"); ap.add_argument("--sysroot", default="/")
+    ap.add_argument("what", choices=["gpu", "sdr", "wifi"])
+    ap.add_argument("--lspci"); ap.add_argument("--iw"); ap.add_argument("--sysroot", default="/")
     ap.add_argument("--ram-gb", type=float); ap.add_argument("--vram-gb", type=float)
     ap.add_argument("--write", action="store_true"); ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
@@ -78,6 +78,8 @@ def main():
         for g in res["gpus"] + ([res["primary"]] if res.get("primary") else []):
             g["name"] = names.get(g["slot"]) or names.get(g["slot"].split(":", 1)[-1]) or ""
         res["fingerprint"] = hashlib.sha256(json.dumps([g["pci_id"] + g["slot"] for g in res["gpus"]]).encode()).hexdigest()[:16]
+    elif a.what == "wifi":
+        res = hw.detect_wifi(hw.scan_wifi(a.sysroot, open(a.iw).read() if a.iw else None))
     else:
         res = hw.detect_sdr(hw.scan_usb(a.sysroot))
     if a.write:
@@ -104,6 +106,9 @@ def main():
                   f"nvidia_driver={res['nvidia_driver']} model={res['default_model']} gpus={len(res['gpus'])}")
             for w in res["warnings"]:
                 print("warning:", w)
+        elif a.what == "wifi":
+            h = res["hotspot"]
+            print(f"wifi: {res['count']} card(s); hotspot-capable: " + (f"{h['iface']} ({h['driver']}, bands {','.join(h['bands'])})" if h else "none"))
         else:
             print(f"sdr: {res['count']} device(s) {', '.join(s['device'] for s in res['sdrs']) or ''}")
 

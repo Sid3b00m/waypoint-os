@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+"""Waypoint OS Wi-Fi hotspot host controller (NetworkManager shared-mode access point).
+
+Hardware: nomad-hwdetect wifi --write (every boot) finds an AP-capable card -> /var/lib/nomad/hw/wifi.json.
+First boot with such a card: a hotspot "Waypoint-<id>" (WPA2, random password, 2.4 GHz channel 6) is created
+and turned on. No card: nothing happens and the Command Center tile says so. A card already used as a Wi-Fi
+client is left alone (the hotspot is created but stays off).
+
+Settings + password live in /etc/nomad/dashboard/hotspot.json (0600). That dir is mounted read-only into the
+Command Center only, so the password is shown there and never on the :8099 status page.
+The Command Center asks for changes by writing /var/lib/nomad/hotspot/control.json; nomad-hotspot-ctl.path runs
+`nomad-hotspot apply`, which validates every field, writes the NM keyfile, and reports in state.json. A change that
+NetworkManager cannot bring up (e.g. a 5 GHz channel the card refuses) is rolled back to the last working config.
+
+  nomad-hotspot boot     first-boot creation / every-boot reconcile (nomad-hotspot.service)
+  nomad-hotspot apply    act on control.json (path unit)
+  nomad-hotspot state    refresh state.json incl. connected clients (timer, every 20 s while the card exists)
+Captive portal (send joining phones to the home screen): nomad-portal, toggled by "captive" in hotspot.json.
+"""
+import fcntl, json, os, re, secrets, socket, subprocess, sys, time
+
+STATE_DIR = os.environ.get("NOMAD_HOTSPOT_STATE", "/var/lib/nomad/hotspot")
+CONF = os.environ.get("NOMAD_HOTSPOT_CONF", "/etc/nomad/dashboard/hotspot.json")
+WIFI_JSON = os.environ.get("NOMAD_WIFI_JSON", "/var/lib/nomad/hw/wifi.json")
+NMCONF = os.environ.get("NOMAD_HOTSPOT_NMCONF", "/etc/NetworkManager/system-connections/waypoint-hotspot.nmconnection")
+NOMAD_CONF = os.environ.get("NOMAD_CONF", "/etc/nomad/nomad.conf")
+HWDETECT = "/usr/lib/nomad/hwdetect/nomad-hwdetect"
+CON = "waypoint-hotspot"
+GATEWAY = "10.42.0.1"
+LOG = "/var/log/nomad/hotspot.log"
+PW_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O/1/l/I: easy to type on a phone
+SSID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,30}[A-Za-z0-9_.\-]$|^[A-Za-z0-9]$")
+PW_RE = re.compile(r"^[!-\[\]-~]{8,63}$")            # printable ASCII, no space, no backslash (NM keyfile escaping)
+CH_24 = {"US": list(range(1, 12))}                    # other countries: 1-13
+CH_5 = [36, 40, 44, 48, 149, 153, 157, 161, 165]      # non-DFS only: an AP may not beacon on radar channels
+
+
+def log(msg):
+    line = f"[{time.strftime('%F %T')}] hotspot: {msg}"
+    print(line, file=sys.stderr)
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def sh(*cmd, timeout=60):
+    try:
+        return subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(cmd, 127, "", str(e))
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=1)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def country():
+    try:
+        for line in open(NOMAD_CONF):
+            m = re.match(r"\s*NOMAD_WIFI_COUNTRY=\"?([A-Za-z]{2})", line)
+            if m:
+                return m.group(1).upper()
+    except OSError:
+        pass
+    return "US"
+
+
+def allowed_channels(card, cc=None):
+    cc = cc or country()
+    bands = (card or {}).get("bands") or {}
+    out = {}
+    c24 = CH_24.get(cc, list(range(1, 14)))
+    have24 = bands.get("2.4")
+    out["bg"] = [c for c in c24 if have24 is None or c in have24]
+    if bands.get("5"):
+        out["a"] = [c for c in CH_5 if c in bands["5"]]
+    return {k: v for k, v in out.items() if v}
+
+
+def validate(cfg, card):
+    """-> (clean cfg, errors{field: msg}). Never trusts the Command Center's values."""
+    errs, out = {}, {}
+    out["enabled"] = cfg.get("enabled") is True
+    ssid = str(cfg.get("ssid", ""))
+    if not SSID_RE.match(ssid):
+        errs["ssid"] = "1-32 letters, digits, spaces, dots, dashes or underscores (no leading/trailing space)."
+    out["ssid"] = ssid
+    pw = str(cfg.get("password", ""))
+    if not PW_RE.match(pw):
+        errs["password"] = "8-63 characters, no spaces or backslashes."
+    out["password"] = pw
+    band = cfg.get("band", "bg")
+    try:
+        ch = int(cfg.get("channel", 6))
+    except (TypeError, ValueError):
+        ch = -1
+    allowed = allowed_channels(card)
+    if band not in ("bg", "a") or band not in allowed:
+        errs["band"] = "This Wi-Fi card cannot host a hotspot on that band."
+    elif ch not in allowed[band]:
+        errs["channel"] = f"Channel must be one of {', '.join(map(str, allowed[band]))}."
+    out["band"], out["channel"] = band, ch
+    out["captive"] = cfg.get("captive", True) is not False     # captive portal (nomad-portal), default on
+    return out, errs
+
+
+def gen_password(n=12):
+    return "".join(secrets.choice(PW_ALPHABET) for _ in range(n))
+
+
+def machine_id(card):
+    h = socket.gethostname()
+    m = re.match(r"^nomad-([0-9a-f]{4})$", h)
+    if m:
+        return m.group(1)
+    mac = (card or {}).get("mac", "").replace(":", "")
+    return mac[-4:] if len(mac) >= 4 else secrets.token_hex(2)
+
+
+def load_card():
+    wifi = read_json(WIFI_JSON)
+    if wifi is None and os.path.exists(HWDETECT):
+        sh(HWDETECT, "wifi", "--write")
+        wifi = read_json(WIFI_JSON)
+    return (wifi or {}).get("hotspot")
+
+
+def adopt_existing():
+    """An earlier hand-made `waypoint-hotspot` NM connection: keep its SSID/password/channel."""
+    r = sh("nmcli", "-s", "-t", "-f", "802-11-wireless.ssid,802-11-wireless-security.psk,802-11-wireless.band,"
+           "802-11-wireless.channel", "connection", "show", CON)
+    if r.returncode != 0:
+        return None
+    vals = {}
+    for line in r.stdout.splitlines():
+        k, _, v = line.partition(":")
+        vals[k] = v.replace("\\:", ":")
+    if not vals.get("802-11-wireless.ssid"):
+        return None
+    try:
+        ch = int(vals.get("802-11-wireless.channel") or 6) or 6
+    except ValueError:
+        ch = 6
+    return {"enabled": True, "ssid": vals["802-11-wireless.ssid"], "password": vals.get("802-11-wireless-security.psk", ""),
+            "band": vals.get("802-11-wireless.band") or "bg", "channel": ch, "adopted": True}
+
+
+def client_connection(iface):
+    """Name of a non-hotspot connection active on the card (the user uses it as a Wi-Fi client)."""
+    r = sh("nmcli", "-t", "-f", "DEVICE,STATE,CONNECTION", "device")
+    for line in r.stdout.splitlines():
+        dev, _, rest = line.partition(":")
+        st, _, conn = rest.partition(":")
+        if dev == iface and st.startswith("connected") and conn and conn != CON:
+            return conn
+    return None
+
+
+def set_regdom():
+    cc = country()
+    sh("iw", "reg", "set", cc)
+    return cc
+
+
+def render_keyfile(cfg, iface):
+    return (
+        "# Waypoint OS hotspot - written by /usr/lib/nomad/nomad-hotspot (Command Center > Settings > Wi-Fi Hotspot).\n"
+        "[connection]\nid=waypoint-hotspot\ntype=wifi\n"
+        f"interface-name={iface}\nautoconnect={'true' if cfg['enabled'] else 'false'}\nautoconnect-priority=-10\n\n"
+        f"[wifi]\nmode=ap\nssid={cfg['ssid']}\nband={cfg['band']}\nchannel={cfg['channel']}\npowersave=2\n\n"
+        # pmf=1 (disable): some older phones/IoT clients fail to join WPA2 APs that offer PMF
+        "[wifi-security]\nkey-mgmt=wpa-psk\nproto=rsn\npairwise=ccmp\ngroup=ccmp\npmf=1\n"
+        f"psk={cfg['password']}\n\n"
+        f"[ipv4]\nmethod=shared\naddress1={GATEWAY}/24\n\n[ipv6]\nmethod=disabled\n"
+    )
+
+
+def write_keyfile(cfg, iface):
+    """-> True when the file changed."""
+    try:
+        if open(NMCONF).read() == render_keyfile(cfg, iface):
+            return False
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(NMCONF), exist_ok=True)
+    tmp = NMCONF + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(render_keyfile(cfg, iface))
+    os.replace(tmp, NMCONF)
+    sh("nmcli", "connection", "reload")
+    return True
+
+
+def hotspot_active(iface):
+    r = sh("nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active")
+    return any(l == f"{CON}:{iface}" for l in r.stdout.splitlines())
+
+
+def bring_up(iface):
+    sh("rfkill", "unblock", "wifi")
+    sh("nmcli", "radio", "wifi", "on")
+    r = sh("nmcli", "-w", "45", "connection", "up", CON, "ifname", iface, timeout=60)
+    return r.returncode == 0, (r.stderr or r.stdout).strip()[-300:]
+
+
+def bring_down():
+    sh("nmcli", "connection", "down", CON, timeout=30)
+
+
+def hard_blocked():
+    r = sh("rfkill", "list", "wifi")
+    return "Hard blocked: yes" in r.stdout
+
+
+def clients(iface):
+    leases = {}
+    for path in (f"/var/lib/NetworkManager/dnsmasq-{iface}.leases",):
+        try:
+            for line in open(path):
+                p = line.split()
+                if len(p) >= 4:
+                    leases[p[1].lower()] = {"ip": p[2], "hostname": "" if p[3] == "*" else p[3]}
+        except OSError:
+            pass
+    out, cur = [], None
+    for line in sh("iw", "dev", iface, "station", "dump").stdout.splitlines():
+        m = re.match(r"Station ([0-9a-f:]{17})", line.strip())
+        if m:
+            cur = {"mac": m.group(1), "ip": "", "hostname": "", "signal_dbm": None, "connected_s": None}
+            cur.update(leases.get(cur["mac"], {}))
+            out.append(cur)
+            continue
+        if cur is None:
+            continue
+        k, _, v = line.strip().partition(":")
+        v = v.strip()
+        if k == "signal":
+            try:
+                cur["signal_dbm"] = int(v.split()[0])
+            except (ValueError, IndexError):
+                pass
+        elif k == "connected time":
+            try:
+                cur["connected_s"] = int(v.split()[0])
+            except (ValueError, IndexError):
+                pass
+    return out
+
+
+def write_state(**kw):
+    path = os.path.join(STATE_DIR, "state.json")
+    st = read_json(path, {}) or {}
+    st.update(kw)
+    st["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    write_json(path, st)
+    return st
+
+
+def state(card=None, cfg=None, **extra):
+    card = card if card is not None else load_card()
+    if not card:
+        return write_state(card=None, phase="no-card", active=False, enabled=False, clients=[], ssid=None,
+                           channel=None, band=None, gateway=None, allowed=None, **extra)
+    cfg = cfg if cfg is not None else (read_json(CONF) or {})
+    iface = card["iface"]
+    active = hotspot_active(iface)
+    info = sh("iw", "dev", iface, "info").stdout
+    m = re.search(r"channel (\d+)", info)
+    is_ap = bool(re.search(r"type AP", info))
+    phase = "on" if active and is_ap else ("off" if not cfg.get("enabled") else "starting")
+    return write_state(
+        card={k: card.get(k) for k in ("iface", "driver", "bus", "phy", "bands")}, phase=phase, active=active and is_ap,
+        enabled=bool(cfg.get("enabled")), ssid=cfg.get("ssid"), band=cfg.get("band"), channel=cfg.get("channel"),
+        live_channel=int(m.group(1)) if m else None, gateway=GATEWAY, country=country(), allowed=allowed_channels(card),
+        clients=clients(iface) if active else [], hard_blocked=hard_blocked(), captive=cfg.get("captive", True) is not False,
+        portal=read_json(os.path.join(STATE_DIR, "portal.json")), **extra)
+
+
+def activate(cfg, card, prev=None):
+    """Write keyfile and bring the AP up/down. Rolls back to prev when NM refuses the new config."""
+    iface = card["iface"]
+    changed = write_keyfile(cfg, iface)
+    if not cfg["enabled"]:
+        bring_down()
+        return True, None
+    if hard_blocked():
+        return False, "Wi-Fi is turned off by a hardware switch or BIOS setting."
+    if not changed and hotspot_active(iface):
+        return True, None
+    ok, err = bring_up(iface)
+    if ok:
+        return True, None
+    log(f"activation failed: {err}")
+    if prev:
+        write_keyfile(prev, iface)
+        if prev.get("enabled"):
+            bring_up(iface)
+        write_json(CONF, prev, 0o600)
+        return False, f"The Wi-Fi card refused those settings, so the previous settings were restored. ({err})"
+    return False, f"NetworkManager could not start the hotspot. ({err})"
+
+
+def boot():
+    card = load_card()
+    if not card:
+        log("no AP-capable Wi-Fi card; hotspot not set up")
+        state(card={})
+        return 0
+    cc = set_regdom()
+    cfg = read_json(CONF)
+    created = False
+    if not cfg:
+        cfg = adopt_existing()
+        if cfg:
+            log(f"adopted existing NM connection {CON} (SSID {cfg['ssid']})")
+        else:
+            cfg = {"enabled": True, "ssid": f"Waypoint-{machine_id(card)}", "password": gen_password(), "band": "bg", "channel": 6}
+            busy = client_connection(card["iface"])
+            if busy:
+                cfg["enabled"] = False
+                log(f"{card['iface']} is in use as a Wi-Fi client ({busy}); hotspot created but left off")
+            created = True
+        clean, errs = validate(cfg, card)
+        if errs:   # adopted config with odd values: keep SSID/password if valid, fix the rest
+            clean.update({"band": "bg", "channel": 6})
+            if "password" in errs:
+                clean["password"] = gen_password()
+            if "ssid" in errs:
+                clean["ssid"] = f"Waypoint-{machine_id(card)}"
+        cfg = clean
+        write_json(CONF, cfg, 0o600)
+    cfg, _ = validate(cfg, card)
+    ok, err = activate(cfg, card) if (created or cfg["enabled"] or os.path.exists(NMCONF)) else (True, None)
+    sh("systemctl", "start", "--no-block", "nomad-hotspot-state.timer", "nomad-portal.service")
+    log(f"boot: card {card['iface']} ({card.get('driver')}), country {cc}, enabled={cfg['enabled']}, ok={ok}")
+    state(card, cfg, error=err)
+    return 0
+
+
+def apply():
+    path = os.path.join(STATE_DIR, "control.json")
+    ctl = read_json(path)
+    if not isinstance(ctl, dict) or ctl.get("consumed"):
+        return 0
+    req = str(ctl.get("request_id", ""))[:64]
+    # never leave a password in control.json (it is readable via the nomad-state mount)
+    write_json(path, {"consumed": True, "request_id": req, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, 0o600)
+    card = load_card()
+    if not card:
+        state(card={}, last_request={"id": req, "ok": False, "error": "No Wi-Fi card that can host a hotspot."})
+        return 1
+    set_regdom()
+    prev = read_json(CONF) or {}
+    want = dict(prev)
+    for k in ("enabled", "ssid", "password", "band", "channel", "captive"):
+        if k in ctl:
+            want[k] = ctl[k]
+    if ctl.get("regenerate_password") is True:
+        want["password"] = gen_password()
+    clean, errs = validate(want, card)
+    if errs:
+        state(card, prev, last_request={"id": req, "ok": False, "error": " ".join(errs.values()), "errors": errs})
+        return 1
+    write_json(CONF, clean, 0o600)
+    prev_clean = validate(prev, card)[0] if prev else None
+    ok, err = activate(clean, card, prev_clean if prev and not validate(prev, card)[1] else None)
+    log(f"apply {req}: enabled={clean['enabled']} ssid={clean['ssid']} band={clean['band']} ch={clean['channel']} ok={ok}")
+    state(card, read_json(CONF), error=err, last_request={"id": req, "ok": ok, "error": err})
+    return 0 if ok else 1
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "state"
+    fn = {"boot": boot, "apply": apply, "state": lambda: (print(json.dumps(state(), indent=1)), 0)[1]}.get(cmd)
+    if not fn:
+        print(__doc__)
+        return 2
+    os.makedirs("/run/lock", exist_ok=True)
+    with open("/run/lock/nomad-hotspot.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        return fn() or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

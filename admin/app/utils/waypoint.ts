@@ -472,3 +472,103 @@ export function renderRadioConfigYaml(s: RadioSettings): string {
     `# ${RADIO_PROFILES[s.profile].label}: AI is OFF at start; the control operator turns it on with PIN + *11.\n`
   return header + stringify(cfg)
 }
+
+// -------------------------------------------------------------------------------------- hotspot
+/**
+ * Wi-Fi hotspot (host side: iso/overlay/usr/lib/nomad/nomad-hotspot). The host re-validates everything;
+ * these checks just give the form instant feedback. Host files (see WAYPOINT_HOST_ROOT):
+ *   nomad-state/hw/wifi.json          nomad-hwdetect wifi (AP-capable card, usable channels)
+ *   hotspot-state/state.json          on/off, live channel, connected clients (no password)
+ *   hotspot-state/control.json (rw)   change requests from this page
+ *   nomad-dashboard/hotspot.json      SSID + password (Command Center only, never on :8099)
+ */
+export type HotspotClient = { mac: string; ip: string; hostname: string; signal_dbm: number | null; connected_s: number | null }
+export type HotspotStatus = {
+  hostControl: boolean
+  card: { iface: string; driver: string; bus: string } | null
+  phase: 'on' | 'off' | 'starting' | 'no-card' | 'unknown'
+  active: boolean
+  enabled: boolean
+  ssid: string | null
+  band: 'bg' | 'a' | null
+  channel: number | null
+  liveChannel: number | null
+  gateway: string | null
+  country: string | null
+  allowed: Record<string, number[]>
+  clients: HotspotClient[]
+  hardBlocked: boolean
+  error: string | null
+  lastRequest: { id: string; ok: boolean; error: string | null; errors?: Record<string, string> } | null
+  updated: string | null
+  dashboardUrl: string | null
+  friendlyUrl: string | null
+  captive: boolean
+  portal: { mode: 'online' | 'offline' | null; accepted: number } | null
+}
+
+export const HOTSPOT_BANDS: Record<string, string> = { bg: '2.4 GHz (best range, works with every phone)', a: '5 GHz (faster, shorter range)' }
+
+export function summarizeHotspot(state: any, wifi: any, hostControl: boolean): HotspotStatus {
+  const card = state?.card?.iface ? state.card : wifi?.hotspot || null
+  const noCard = !card || state?.phase === 'no-card' || (wifi && wifi.ap_capable === false)
+  const phase = noCard ? 'no-card' : ['on', 'off', 'starting'].includes(state?.phase) ? state.phase : 'unknown'
+  const gw = noCard ? null : state?.gateway || '10.42.0.1'
+  return {
+    hostControl,
+    card: noCard ? null : { iface: card.iface, driver: card.driver || '', bus: card.bus || '' },
+    phase,
+    active: !noCard && state?.active === true,
+    enabled: !noCard && state?.enabled === true,
+    ssid: state?.ssid || null,
+    band: state?.band === 'a' ? 'a' : state?.band === 'bg' ? 'bg' : null,
+    channel: typeof state?.channel === 'number' ? state.channel : null,
+    liveChannel: typeof state?.live_channel === 'number' ? state.live_channel : null,
+    gateway: gw,
+    country: state?.country || null,
+    allowed: state?.allowed && typeof state.allowed === 'object' ? state.allowed : { bg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+    clients: Array.isArray(state?.clients) ? state.clients.slice(0, 64) : [],
+    hardBlocked: state?.hard_blocked === true,
+    error: state?.error || null,
+    lastRequest: state?.last_request || null,
+    updated: state?.updated || null,
+    dashboardUrl: gw ? `http://${gw}:8080` : null,
+    friendlyUrl: gw ? 'http://waypoint.lan' : null,
+    captive: state?.captive !== false,
+    portal: state?.portal
+      ? { mode: state.portal.mode === 'online' || state.portal.mode === 'offline' ? state.portal.mode : null, accepted: Number(state.portal.accepted) || 0 }
+      : null,
+  }
+}
+
+export const HOTSPOT_SSID_RE = /^[A-Za-z0-9]([A-Za-z0-9 _.\-]{0,30}[A-Za-z0-9_.\-])?$/
+export const HOTSPOT_PW_RE = /^[!-\[\]-~]{8,63}$/
+
+export type HotspotRequest = { captive?: boolean; enabled?: boolean; ssid?: string; password?: string; band?: string; channel?: number; regenerate_password?: boolean }
+
+export function validateHotspotRequest(input: any, allowed: Record<string, number[]>): { request: HotspotRequest; errors: Record<string, string> } {
+  const errors: Record<string, string> = {}
+  const request: HotspotRequest = {}
+  if (input?.enabled !== undefined) request.enabled = input.enabled === true
+  if (input?.captive !== undefined) request.captive = input.captive === true
+  if (input?.ssid !== undefined) {
+    const ssid = String(input.ssid)
+    if (!HOTSPOT_SSID_RE.test(ssid)) errors.ssid = '1-32 letters, digits, spaces, dots, dashes or underscores.'
+    request.ssid = ssid
+  }
+  if (input?.password !== undefined && input.password !== '') {
+    const pw = String(input.password)
+    if (!HOTSPOT_PW_RE.test(pw)) errors.password = '8-63 characters, no spaces or backslashes.'
+    request.password = pw
+  }
+  if (input?.regenerate_password === true) request.regenerate_password = true
+  if (input?.band !== undefined || input?.channel !== undefined) {
+    const band = String(input?.band ?? 'bg')
+    const channel = Number(input?.channel)
+    if (!allowed[band]) errors.band = 'This Wi-Fi card cannot host a hotspot on that band.'
+    else if (!allowed[band].includes(channel)) errors.channel = `Channel must be one of ${allowed[band].join(', ')}.`
+    request.band = band
+    request.channel = channel
+  }
+  return { request, errors }
+}

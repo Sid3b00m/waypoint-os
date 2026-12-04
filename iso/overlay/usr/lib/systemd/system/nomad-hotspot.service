@@ -1,0 +1,14 @@
+[Unit]
+Description=Waypoint OS Wi-Fi hotspot (create on first boot if an AP-capable card exists, reconcile every boot)
+After=NetworkManager.service nomad-hwdetect.service nomad-identity.service
+Wants=NetworkManager.service
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-hotspot boot
+RemainAfterExit=yes
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=multi-user.target

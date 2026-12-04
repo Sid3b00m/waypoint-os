@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side Waypoint OS tests: radio controller (nomad-radio) and the :8099 status page.
+"""Host-side Waypoint OS tests: radio controller (nomad-radio), hotspot controller (nomad-hotspot) and the :8099 status page.
 Run: python3 iso/tests/test_waypoint_host.py   (needs PyYAML, as on the ISO)"""
 import importlib.machinery, importlib.util, json, os, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -118,6 +118,155 @@ class RadioCtl(unittest.TestCase):
     def test_path_unit_does_not_mkdir_the_watched_file(self):
         unit = open(os.path.join(LIB, "..", "systemd", "system", "nomad-radio-ctl.path")).read()
         self.assertNotIn("MakeDirectory=yes", unit)
+
+
+class HotspotCtl(unittest.TestCase):
+    CARD = {"phy": "phy0", "iface": "wlp3s0", "driver": "iwlwifi", "bus": "pci", "mac": "02:00:00:aa:bb:01", "ap": True,
+            "bands": {"2.4": list(range(1, 14)), "5": [36, 40, 44, 48, 149]}}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); t = self.tmp.name
+        os.environ.update(NOMAD_HOTSPOT_STATE=os.path.join(t, "state"), NOMAD_HOTSPOT_CONF=os.path.join(t, "dash", "hotspot.json"),
+                          NOMAD_WIFI_JSON=os.path.join(t, "hw", "wifi.json"), NOMAD_HOTSPOT_NMCONF=os.path.join(t, "nm", "waypoint-hotspot.nmconnection"),
+                          NOMAD_CONF=os.path.join(t, "nomad.conf"))
+        self.h = load("nomad_hotspot", os.path.join(LIB, "nomad-hotspot"))
+        self.h.LOG = os.path.join(t, "hotspot.log"); self.h.HWDETECT = "/nonexistent"
+        self.calls, self.active, self.up_rc, self.existing, self.client = [], False, 0, None, None
+        test = self
+        def fake_sh(*cmd, **kw):
+            cmd = list(cmd); test.calls.append(cmd)
+            out, rc = "", 0
+            if cmd[:2] == ["nmcli", "-s"]:
+                rc = 10 if not test.existing else 0
+                out = test.existing or ""
+            elif "up" in cmd and "connection" in cmd:
+                rc = test.up_rc; test.active = rc == 0
+            elif "down" in cmd and "connection" in cmd:
+                test.active = False
+            elif "--active" in cmd:
+                out = "waypoint-hotspot:wlp3s0\n" if test.active else ""
+            elif cmd[:4] == ["nmcli", "-t", "-f", "DEVICE,STATE,CONNECTION"]:
+                out = f"wlp3s0:connected:{test.client}\n" if test.client else "wlp3s0:disconnected:\n"
+            elif cmd[:2] == ["iw", "dev"] and cmd[-1] == "info":
+                out = "Interface wlp3s0\n\ttype AP\n\tchannel 6 (2437 MHz)\n" if test.active else "\ttype managed\n"
+            elif cmd[-2:] == ["station", "dump"]:
+                out = "Station aa:bb:cc:dd:ee:ff (on wlp3s0)\n\tsignal:  \t-41 [-41, -45] dBm\n\tconnected time:\t120 seconds\n"
+            class R: pass
+            r = R(); r.returncode = rc; r.stdout = out; r.stderr = "boom" if rc else ""
+            return r
+        self.h.sh = fake_sh
+        self.h.socket.gethostname = lambda: "nomad-e81b"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def wifi(self, card):
+        os.makedirs(os.path.dirname(os.environ["NOMAD_WIFI_JSON"]), exist_ok=True)
+        with open(os.environ["NOMAD_WIFI_JSON"], "w") as f:
+            json.dump({"count": 1 if card else 0, "cards": [card] if card else [], "ap_capable": bool(card), "hotspot": card}, f)
+
+    def conf(self):
+        return json.load(open(os.environ["NOMAD_HOTSPOT_CONF"]))
+
+    def state(self):
+        return json.load(open(os.path.join(os.environ["NOMAD_HOTSPOT_STATE"], "state.json")))
+
+    def control(self, **kw):
+        p = os.path.join(os.environ["NOMAD_HOTSPOT_STATE"], "control.json")
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            json.dump(kw, f)
+
+    def test_no_card_is_safe(self):
+        self.wifi(None)
+        self.assertEqual(self.h.boot(), 0)
+        self.assertEqual(self.state()["phase"], "no-card")
+        self.assertFalse(os.path.exists(os.environ["NOMAD_HOTSPOT_CONF"]))
+        self.assertFalse([c for c in self.calls if c[:1] == ["nmcli"]])
+
+    def test_first_boot_creates_waypoint_ssid(self):
+        self.wifi(self.CARD)
+        self.h.boot()
+        c = self.conf()
+        self.assertEqual(c["ssid"], "Waypoint-e81b"); self.assertEqual((c["band"], c["channel"]), ("bg", 6))
+        self.assertTrue(c["enabled"]); self.assertGreaterEqual(len(c["password"]), 12)
+        self.assertEqual(oct(os.stat(os.environ["NOMAD_HOTSPOT_CONF"]).st_mode & 0o777), "0o600")
+        kf = open(os.environ["NOMAD_HOTSPOT_NMCONF"]).read()
+        for line in ("mode=ap", "ssid=Waypoint-e81b", "channel=6", "pmf=1", "method=shared", "interface-name=wlp3s0"):
+            self.assertIn(line, kf)
+        st = self.state()
+        self.assertEqual(st["phase"], "on"); self.assertEqual(st["clients"][0]["signal_dbm"], -41)
+        self.assertNotIn(c["password"], json.dumps(st))
+        self.assertIn(["iw", "reg", "set", "US"], self.calls)
+
+    def test_adopts_existing_connection(self):
+        self.wifi(self.CARD)
+        self.existing = ("802-11-wireless.ssid:Waypoint-e81b\n802-11-wireless-security.psk:KeepThisPass99\n"
+                         "802-11-wireless.band:bg\n802-11-wireless.channel:6\n")
+        self.h.boot()
+        self.assertEqual(self.conf()["password"], "KeepThisPass99")
+
+    def test_card_in_client_use_left_off(self):
+        self.wifi(self.CARD); self.client = "HomeWiFi"
+        self.h.boot()
+        self.assertFalse(self.conf()["enabled"])
+        self.assertIn("autoconnect=false", open(os.environ["NOMAD_HOTSPOT_NMCONF"]).read())
+
+    def test_apply_validates_and_strips_password(self):
+        self.wifi(self.CARD); self.h.boot()
+        self.control(request_id="r1", ssid="bad\nssid", channel=6, band="bg")
+        self.assertEqual(self.h.apply(), 1)
+        self.assertFalse(self.state()["last_request"]["ok"]); self.assertEqual(self.conf()["ssid"], "Waypoint-e81b")
+        self.control(request_id="r2", ssid="Camp Net", password="NewPass12345", band="bg", channel=11)
+        self.assertEqual(self.h.apply(), 0)
+        c = self.conf(); self.assertEqual((c["ssid"], c["password"], c["channel"]), ("Camp Net", "NewPass12345", 11))
+        ctl = open(os.path.join(os.environ["NOMAD_HOTSPOT_STATE"], "control.json")).read()
+        self.assertNotIn("NewPass12345", ctl)
+        self.assertTrue(self.state()["last_request"]["ok"])
+        self.control(request_id="r3", band="bg", channel=13)        # US: 1-11 only
+        self.assertEqual(self.h.apply(), 1)
+
+    def test_refused_settings_roll_back(self):
+        self.wifi(self.CARD); self.h.boot()
+        old = self.conf()
+        self.up_rc = 4
+        self.control(request_id="r4", band="a", channel=36)
+        self.assertEqual(self.h.apply(), 1)
+        self.assertEqual(self.conf(), old)
+        self.assertIn("channel=6", open(os.environ["NOMAD_HOTSPOT_NMCONF"]).read())
+        self.assertIn("previous settings were restored", self.state()["last_request"]["error"])
+
+    def test_regenerate_and_disable(self):
+        self.wifi(self.CARD); self.h.boot(); old = self.conf()["password"]
+        self.control(request_id="r5", regenerate_password=True); self.h.apply()
+        self.assertNotEqual(self.conf()["password"], old)
+        self.control(request_id="r6", enabled=False); self.h.apply()
+        self.assertEqual(self.state()["phase"], "off")
+        self.assertIn("autoconnect=false", open(os.environ["NOMAD_HOTSPOT_NMCONF"]).read())
+
+    def test_status_page_never_reads_hotspot_secret(self):
+        src = open(os.path.join(LIB, "nomad-status-server")).read()
+        self.assertNotIn("hotspot", src)
+
+
+class Portal(unittest.TestCase):
+    def setUp(self):
+        self.p = load("nomad_portal", os.path.join(LIB, "nomad-portal"))
+
+    def test_dns_answers_everything_with_gateway(self):
+        import struct
+        q = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + b"\x07example\x03com\x00" + b"\x00\x01\x00\x01"
+        r = self.p.dns_answer(q)
+        self.assertEqual(r[:2], b"\x12\x34"); self.assertEqual(struct.unpack(">H", r[6:8])[0], 1)
+        self.assertEqual(r[-4:], bytes([10, 42, 0, 1]))
+        aaaa = q[:-4] + b"\x00\x1c\x00\x01"
+        self.assertEqual(struct.unpack(">H", self.p.dns_answer(aaaa)[6:8])[0], 0)
+
+    def test_probe_table(self):
+        self.assertEqual(self.p.probe_for("connectivitycheck.gstatic.com", "/generate_204")[0], 204)
+        self.assertIn("Success", self.p.probe_for("captive.apple.com", "/hotspot-detect.html")[1])
+        self.assertEqual(self.p.probe_for("www.msftconnecttest.com", "/connecttest.txt")[1], "Microsoft Connect Test")
+        self.assertIsNone(self.p.probe_for("example.com", "/"))
 
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):

@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh Wi-Fi hotspot status (connected clients) for the Command Center
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-hotspot state
+StandardOutput=null
