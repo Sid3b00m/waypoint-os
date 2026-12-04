@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for Wi-Fi hotspot changes from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Path]
+PathChanged=/var/lib/nomad/hotspot/control.json
+# no MakeDirectory= (it would mkdir the watched file); the dir comes from tmpfiles.d/nomad-hotspot.conf
+
+[Install]
+WantedBy=multi-user.target

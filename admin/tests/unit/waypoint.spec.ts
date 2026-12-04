@@ -162,3 +162,45 @@ test('every hardware preset and DTMF command from the brief exists', () => {
   assert.deepEqual(RADIO_PRESETS.map((p) => p.id).sort(), ['baofeng-aioc', 'baofeng-digirig', 'cm108-generic', 'generic-vox', 'motorola-xpr', 'rpi-gpio', 'signalink'])
   assert.deepEqual(DTMF_COMMANDS.map((c) => c.code), ['*11', '*10', '*0', '*2', '*3', '*99', '*98'])
 })
+
+// ------------------------------------------------------------------------------------ hotspot
+import { summarizeHotspot, validateHotspotRequest } from '../../app/utils/waypoint.js'
+
+test('hotspot: no card / not a Waypoint install', () => {
+  const s = summarizeHotspot(null, { count: 0, cards: [], ap_capable: false, hotspot: null }, true)
+  assert.equal(s.phase, 'no-card')
+  assert.equal(s.card, null)
+  assert.equal(s.dashboardUrl, null)
+  assert.equal(summarizeHotspot(null, null, false).phase, 'no-card')
+})
+
+test('hotspot: running state never carries a password', () => {
+  const s = summarizeHotspot(
+    { card: { iface: 'wlp3s0', driver: 'iwlwifi', bus: 'pci' }, phase: 'on', active: true, enabled: true, ssid: 'Waypoint-e81b',
+      band: 'bg', channel: 6, live_channel: 6, gateway: '10.42.0.1', allowed: { bg: [1, 6, 11] },
+      clients: [{ mac: 'aa:bb:cc:dd:ee:ff', ip: '10.42.0.23', hostname: 'phone', signal_dbm: -40, connected_s: 5 }] },
+    null, true)
+  assert.equal(s.phase, 'on')
+  assert.equal(s.dashboardUrl, 'http://10.42.0.1:8080')
+  assert.equal(s.clients.length, 1)
+  assert.ok(!('password' in s))
+})
+
+test('hotspot: request validation', () => {
+  const allowed = { bg: [1, 6, 11] }
+  assert.deepEqual(validateHotspotRequest({ enabled: true }, allowed).errors, {})
+  assert.ok(validateHotspotRequest({ ssid: ' lead' }, allowed).errors.ssid)
+  assert.ok(validateHotspotRequest({ password: 'short' }, allowed).errors.password)
+  assert.ok(validateHotspotRequest({ password: 'has\\backslash1' }, allowed).errors.password)
+  assert.ok(validateHotspotRequest({ band: 'bg', channel: 13 }, allowed).errors.channel)
+  assert.ok(validateHotspotRequest({ band: 'a', channel: 36 }, allowed).errors.band)
+  const ok = validateHotspotRequest({ ssid: 'Camp Net', password: '', band: 'bg', channel: 11 }, allowed)
+  assert.deepEqual(ok.errors, {})
+  assert.equal(ok.request.password, undefined)
+})
+
+test('hotspot: captive flag defaults on and is a boolean request field', () => {
+  assert.equal(summarizeHotspot({ card: { iface: 'w' }, phase: 'on' }, null, true).captive, true)
+  assert.equal(summarizeHotspot({ card: { iface: 'w' }, phase: 'on', captive: false }, null, true).captive, false)
+  assert.equal(validateHotspotRequest({ captive: false }, { bg: [6] }).request.captive, false)
+})

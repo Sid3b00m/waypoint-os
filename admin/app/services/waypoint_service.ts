@@ -21,7 +21,10 @@ import {
   summarizeLibrary,
   summarizeSdr,
   validateRadioSettings,
+  summarizeHotspot,
+  validateHotspotRequest,
 } from '../utils/waypoint.js'
+import { randomUUID } from 'crypto'
 
 const RADIO_CONTAINER = 'nomad_radio_gateway'
 
@@ -240,13 +243,51 @@ export class WaypointService {
     return renderRadioConfigYaml(settings)
   }
 
+
+  // ------------------------------------------------------------------------------- hotspot
+  async hotspotStatus() {
+    const [state, wifi, hostControl] = await Promise.all([
+      this.json(this.p('hotspot-state', 'state.json')),
+      this.json(this.p('nomad-state', 'hw', 'wifi.json')),
+      this.exists(this.p('hotspot-state')),
+    ])
+    return summarizeHotspot(state, wifi, hostControl)
+  }
+
+  /** SSID + password for the Command Center only (the :8099 page never reads this file). */
+  async hotspotCredentials() {
+    const c = await this.json(this.p('nomad-dashboard', 'hotspot.json'))
+    return { ssid: c?.ssid || null, password: c?.password || null }
+  }
+
+  /** Ask the host (nomad-hotspot-ctl.path) to change the hotspot. Returns the request id to poll for. */
+  async requestHotspot(input: unknown) {
+    const status = await this.hotspotStatus()
+    if (!status.hostControl) return { ok: false as const, message: 'Hotspot control is only available on a Waypoint OS install.', errors: {} }
+    if (!status.card) return { ok: false as const, message: 'No Wi-Fi card that can host a hotspot was found.', errors: {} }
+    const { request, errors } = validateHotspotRequest(input, status.allowed)
+    if (Object.keys(errors).length) return { ok: false as const, message: 'Please fix the highlighted fields.', errors }
+    const id = randomUUID()
+    try {
+      await this.writeAtomic(
+        this.p('hotspot-state', 'control.json'),
+        JSON.stringify({ ...request, request_id: id, requested_at: new Date().toISOString(), by: 'command-center' }),
+        0o600
+      )
+    } catch (err: any) {
+      return { ok: false as const, message: `Could not write the hotspot control file (${err?.code || err?.message || err}).`, errors: {} }
+    }
+    return { ok: true as const, requestId: id, message: 'Applying… this takes a few seconds.', errors: {} }
+  }
+
   // ------------------------------------------------------------------------------ overview
   async overview() {
-    const [hardware, library, firstBoot, radio, buildEnv] = await Promise.all([
+    const [hardware, library, firstBoot, radio, hotspot, buildEnv] = await Promise.all([
       this.hardware(),
       this.library(),
       this.firstBoot(),
       this.radioStatus(),
+      this.hotspotStatus(),
       this.text(this.p('build.env')),
     ])
     return {
@@ -256,6 +297,7 @@ export class WaypointService {
       library,
       firstBoot,
       radio,
+      hotspot,
     }
   }
 }

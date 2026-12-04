@@ -1,12 +1,13 @@
 import type {
   FirstBootSummary,
   GpuSummary,
+  HotspotStatus,
   LibrarySummary,
   RadioSettings,
   SdrSummary,
 } from '../app/utils/waypoint.js'
 
-export type { RadioSettings }
+export type { RadioSettings, HotspotStatus }
 
 export type RadioStatus = {
   hostControl: boolean
@@ -43,4 +44,5 @@ export type WaypointOverview = {
   }
   firstBoot: FirstBootSummary & { available: boolean }
   radio: RadioStatus
+  hotspot: HotspotStatus
 }

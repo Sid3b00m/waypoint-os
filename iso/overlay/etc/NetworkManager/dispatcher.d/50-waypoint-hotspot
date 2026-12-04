@@ -1,0 +1,24 @@
+#!/bin/sh
+# Waypoint OS hotspot (NM connection "waypoint-hotspot"):
+#  * Docker sets the FORWARD policy to DROP; let hotspot clients through DOCKER-USER (NAT to any uplink).
+#  Port 80 / captive portal / offline DNS for hotspot clients are handled by nomad-portal (chain WAYPOINT-PORTAL).
+[ "$CONNECTION_ID" = "waypoint-hotspot" ] || exit 0
+IF="$1"; ACT="$2"
+[ -n "$IF" ] && command -v iptables >/dev/null || exit 0
+rule() { # rule add|del <table> <chain> <args...>
+  op=$1 t=$2 c=$3; shift 3
+  if [ "$op" = add ]; then iptables -t "$t" -C "$c" "$@" 2>/dev/null || iptables -t "$t" -I "$c" "$@"
+  else while iptables -t "$t" -C "$c" "$@" 2>/dev/null; do iptables -t "$t" -D "$c" "$@"; done; fi
+}
+case "$ACT" in
+  up)   op=add ;;
+  down|pre-down) op=del ;;
+  *) exit 0 ;;
+esac
+if iptables -t filter -n -L DOCKER-USER >/dev/null 2>&1; then
+  rule $op filter DOCKER-USER -i "$IF" -j ACCEPT
+  rule $op filter DOCKER-USER -o "$IF" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+fi
+# older builds redirected :80 straight to :8080 here; nomad-portal owns port 80 now
+rule del nat PREROUTING -i "$IF" -p tcp -d 10.42.0.1 --dport 80 -j REDIRECT --to-ports 8080
+exit 0

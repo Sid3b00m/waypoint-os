@@ -330,3 +330,74 @@ def kfd_gfx_targets(sysroot="/"):
         slot = f"{dom:04x}:{(loc >> 8) & 0xff:02x}:{(loc >> 3) & 0x1f:02x}.{loc & 7}"
         out[slot] = gfx
     return out
+
+# ---------------------------------------------------------------- Wi-Fi (hotspot)
+def parse_iw_list(text):
+    """`iw list` -> [{phy, ap, modes, bands: {"2.4": [ch...], "5": [ch...]}}]. A channel counts for AP use only
+    when it is not disabled, not no-IR and not radar (DFS) - the kernel refuses to beacon there."""
+    phys, cur, band, in_modes, in_freqs = [], None, None, False, False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if raw.startswith("Wiphy "):
+            cur = {"phy": raw.split()[1], "ap": False, "modes": [], "bands": {}}
+            phys.append(cur); band = None; in_modes = in_freqs = False
+            continue
+        if cur is None:
+            continue
+        indent = len(raw) - len(raw.lstrip("\t"))
+        if indent == 1:
+            in_modes = line.startswith("Supported interface modes")
+            in_freqs = False
+            m = re.match(r"Band (\d+):", line)
+            band = m.group(1) if m else None
+            continue
+        if in_modes and indent == 2 and line.startswith("* "):
+            cur["modes"].append(line[2:].strip())
+            cur["ap"] = cur["ap"] or line[2:].strip() == "AP"
+            continue
+        if band and indent == 2:
+            in_freqs = line.startswith("Frequencies")
+            continue
+        if band and in_freqs and indent >= 3:
+            m = re.match(r"\* (\d+)(?:\.\d+)? MHz \[(\d+)\](.*)", line)
+            if not m:
+                continue
+            mhz, ch, rest = int(m.group(1)), int(m.group(2)), m.group(3)
+            if any(x in rest for x in ("disabled", "no IR", "radar", "no-IR")):
+                continue
+            key = "2.4" if 2400 <= mhz < 2500 else "5" if 5000 <= mhz < 5900 else "6" if mhz >= 5925 else None
+            if key:
+                cur["bands"].setdefault(key, []).append(ch)
+    return phys
+
+def scan_wifi(sysroot="/", iw_text=None):
+    """AP-capable Wi-Fi cards: phy + netdev + driver from sysfs, AP support/channels from `iw list`."""
+    if iw_text is None:
+        try:
+            import subprocess
+            iw_text = subprocess.run(["iw", "list"], capture_output=True, text=True, timeout=10).stdout
+        except Exception:
+            iw_text = ""
+    parsed = {p["phy"]: p for p in parse_iw_list(iw_text)}
+    base = os.path.join(sysroot, "sys/class/ieee80211")
+    cards = []
+    for phy in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        d = os.path.join(base, phy)
+        nets = sorted(os.listdir(os.path.join(d, "device/net"))) if os.path.isdir(os.path.join(d, "device/net")) else []
+        drv = os.path.basename(os.path.realpath(os.path.join(d, "device/driver"))) if os.path.exists(os.path.join(d, "device/driver")) else ""
+        mac = ""
+        try:
+            mac = open(os.path.join(d, "macaddress")).read().strip()
+        except OSError:
+            pass
+        p = parsed.get(phy, {"ap": False, "modes": [], "bands": {}})
+        bus = "usb" if "/usb" in os.path.realpath(os.path.join(d, "device")) else "pci" if "/pci" in os.path.realpath(os.path.join(d, "device")) else "virtual"
+        cards.append({"phy": phy, "iface": nets[0] if nets else "", "driver": drv, "mac": mac, "bus": bus,
+                      "ap": p["ap"], "bands": p["bands"], "modes": p["modes"]})
+    return cards
+
+def detect_wifi(cards):
+    ap = [c for c in cards if c["ap"] and c["iface"]]
+    # prefer a built-in (PCI) card over USB dongles and virtual radios
+    ap.sort(key=lambda c: ({"pci": 0, "usb": 1}.get(c["bus"], 2), c["phy"]))
+    return {"count": len(cards), "cards": cards, "ap_capable": bool(ap), "hotspot": ap[0] if ap else None}

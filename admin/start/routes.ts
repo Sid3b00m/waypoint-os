@@ -151,6 +151,23 @@ router
     })
   })
   .prefix('/api/radio')
+router
+  .group(() => {
+    documented(router.get('/', [WaypointController, 'hotspotStatus']), {
+      summary: 'Wi-Fi hotspot status: card, on/off, channel, connected clients (no password)',
+      tags: ['hotspot'],
+    })
+    documented(router.get('/credentials', [WaypointController, 'hotspotCredentials']), {
+      summary: 'Hotspot SSID and password (Command Center only; same-origin requests)',
+      tags: ['hotspot'],
+    })
+    documented(router.post('/request', [WaypointController, 'hotspotRequest']), {
+      summary: 'Ask the host to change the hotspot (enabled, ssid, password, band, channel, regenerate_password)',
+      tags: ['hotspot'],
+    })
+  })
+  .prefix('/api/hotspot')
+router.get('/hotspot', ({ response }) => response.redirect('/settings/hotspot'))
 router.on('/knowledge-base').redirectToPath('/chat?knowledge_base=true') // redirect for legacy knowledge-base links
 
 router.get('/easy-setup', [EasySetupController, 'index'])
@@ -191,6 +208,7 @@ router
     router.on('/apps').redirectToPath('/supply-depot') // superseded by Supply Depot
     router.get('/legal', [SettingsController, 'legal'])
     router.get('/radio', [WaypointController, 'radioPage'])
+    router.get('/hotspot', [WaypointController, 'hotspotPage'])
     router.get('/about', [WaypointController, 'aboutPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])

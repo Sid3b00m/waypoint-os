@@ -1,0 +1,8 @@
+[Unit]
+Description=Apply a Wi-Fi hotspot change requested from the Command Center
+After=nomad-hotspot.service
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-hotspot apply

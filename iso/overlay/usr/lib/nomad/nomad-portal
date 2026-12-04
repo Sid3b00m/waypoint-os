@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Waypoint OS hotspot captive portal: phones joining Waypoint-<id> get sent to the Waypoint home screen.
+
+Runs while an AP-capable card exists (started by nomad-hotspot boot). Hotspot clients only (10.42.0.0/24):
+  * HTTP: nat chain WAYPOINT-PORTAL redirects port 80 from the hotspot to this server on :8088.
+      - http://10.42.0.1, http://waypoint.lan / waypoint.local / waypoint  -> 302 to the Command Center home
+      - OS captive-portal probes (Apple, Android, Windows, Firefox, ...) from a device that has not tapped
+        through yet -> a small portal page with "Open Waypoint home screen" (+ "Continue to the internet")
+      - tapping either button marks the device (MAC) as accepted for 12 h: its probes then succeed and,
+        when the wired uplink has internet, its traffic is no longer redirected
+  * DNS: when the uplink is OFFLINE, UDP 53 from the hotspot goes to a tiny resolver on :5300 that answers
+    every name with 10.42.0.1, so any http:// address lands on Waypoint. When ONLINE, the normal NM dnsmasq
+    answers (real internet), and only plain-HTTP traffic of not-yet-accepted devices is caught.
+  * HTTPS cannot be intercepted (no valid certificate), by design.
+Toggle: "captive" in /etc/nomad/dashboard/hotspot.json (Command Center > Settings > Wi-Fi Hotspot), default on.
+State for the Command Center: /var/lib/nomad/hotspot/portal.json.
+"""
+import html, ipaddress, json, os, re, socket, socketserver, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+GW = "10.42.0.1"
+NET = ipaddress.ip_network("10.42.0.0/24")
+HTTP_PORT, DNS_PORT = 8088, 5300
+DASH = f"http://{GW}:8080/home"
+CONF = os.environ.get("NOMAD_HOTSPOT_CONF", "/etc/nomad/dashboard/hotspot.json")
+STATE_DIR = os.environ.get("NOMAD_HOTSPOT_STATE", "/var/lib/nomad/hotspot")
+WIFI_JSON = os.environ.get("NOMAD_WIFI_JSON", "/var/lib/nomad/hw/wifi.json")
+ACCEPTED = os.path.join(STATE_DIR, "portal-accepted.json")
+CHAIN = "WAYPOINT-PORTAL"
+ACCEPT_S = 12 * 3600
+LOCAL_NAMES = {GW, "waypoint", "waypoint.lan", "waypoint.local"}
+
+# (host, path) -> success response for a device that already tapped through
+PROBES = {
+    ("captive.apple.com", None): ("text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"),
+    ("www.apple.com", "/library/test/success.html"): ("text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"),
+    ("connectivitycheck.gstatic.com", None): (204, ""),
+    ("connectivitycheck.android.com", None): (204, ""),
+    ("clients3.google.com", None): (204, ""),
+    ("www.google.com", "/generate_204"): (204, ""),
+    ("www.gstatic.com", "/generate_204"): (204, ""),
+    ("www.msftconnecttest.com", None): ("text/plain", "Microsoft Connect Test"),
+    ("www.msftncsi.com", None): ("text/plain", "Microsoft NCSI"),
+    ("detectportal.firefox.com", None): ("text/plain", "success\n"),
+    ("nmcheck.gnome.org", None): (204, ""),
+    ("connectivity-check.ubuntu.com", None): (204, ""),
+    ("network-test.debian.org", None): (204, ""),
+}
+
+lock = threading.Lock()
+status = {"online": None, "mode": None, "captive": True, "iface": None}
+
+
+def log(msg):
+    print(f"[{time.strftime('%F %T')}] portal: {msg}", file=sys.stderr, flush=True)
+
+
+def read_json(p, d=None):
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return d
+
+
+def write_json(p, data, mode=0o644):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = f"{p}.tmp{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.chmod(tmp, mode)
+    os.replace(tmp, p)
+
+
+def captive_enabled():
+    return (read_json(CONF, {}) or {}).get("captive", True) is not False
+
+
+def probe_for(host, path):
+    if (host, path) in PROBES:
+        return PROBES[(host, path)]
+    return PROBES.get((host, None))
+
+
+def mac_of(ip):
+    try:
+        for line in open("/proc/net/arp").read().splitlines()[1:]:
+            p = line.split()
+            if len(p) >= 4 and p[0] == ip and p[3] != "00:00:00:00:00:00":
+                return p[3].lower()
+    except OSError:
+        pass
+    return None
+
+
+def accepted():
+    now = time.time()
+    return {m: t for m, t in (read_json(ACCEPTED, {}) or {}).items() if t > now and re.fullmatch(r"[0-9a-f:]{17}", m)}
+
+
+def accept(mac):
+    with lock:
+        a = accepted(); a[mac] = time.time() + ACCEPT_S
+        write_json(ACCEPTED, a, 0o600)
+    log(f"accepted {mac}")
+    sync_rules()
+
+
+# ------------------------------------------------------------------------------------- portal page
+def portal_page(online):
+    ssid = html.escape(str((read_json(CONF, {}) or {}).get("ssid") or "Waypoint"))
+    net = ('<a class="b2" href="http://10.42.0.1/portal/accept?next=internet">Continue to the internet</a>' if online else
+           '<p class="n">This Wi-Fi has no internet connection. Everything on Waypoint works offline.</p>')
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Waypoint OS</title><style>
+body{{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f5f1e8;color:#2b2b2b;text-align:center}}
+header{{background:#424420;color:#fff;padding:22px 12px}} h1{{margin:0;font-size:1.7em}} main{{padding:20px;max-width:30em;margin:auto}}
+a.b1,a.b2{{display:block;padding:15px;border-radius:8px;font-weight:700;text-decoration:none;margin:14px 0;font-size:1.1em}}
+a.b1{{background:#424420;color:#fff}} a.b2{{border:2px solid #424420;color:#424420}} .n{{color:#555}} code{{background:#e7e1d2;padding:2px 5px;border-radius:4px}}
+</style></head><body><header><h1>Waypoint OS</h1><div>Connected to {ssid}</div></header><main>
+<p>Offline survival library, maps, AI assistant and tools, served from this machine.</p>
+<a class="b1" href="http://10.42.0.1/portal/accept?next=home">Open Waypoint home screen</a>{net}
+<p class="n">Later, open <code>http://waypoint.lan</code> or <code>http://10.42.0.1</code> in any browser.</p>
+</main></body></html>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Waypoint-portal"
+    sys_version = ""
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, ctype="text/html; charset=utf-8", body="", headers=None):
+        data = body.encode()
+        self.send_response(code)
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        if code != 204:
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if code != 204 and self.command != "HEAD":
+            self.wfile.write(data)
+
+    def redirect(self, url):
+        self.send(302, body=f'<a href="{html.escape(url)}">Continue</a>', headers={"Location": url})
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_POST(self):
+        self.do_GET()
+
+    def do_GET(self):
+        ip = self.client_address[0]
+        try:
+            if ipaddress.ip_address(ip) not in NET:
+                return self.send(403, body="hotspot clients only")
+        except ValueError:
+            return self.send(403, body="")
+        host = (self.headers.get("Host") or GW).split(":")[0].lower().rstrip(".")
+        u = urlparse(self.path); path = u.path or "/"
+        mac = mac_of(ip)
+        ok = bool(mac and mac in accepted())
+        online = bool(status["online"])
+        if path == "/portal/accept":
+            if mac:
+                accept(mac)
+            nxt = parse_qs(u.query).get("next", ["home"])[0]
+            if nxt == "internet":
+                return self.send(200, body="<!doctype html><meta name=viewport content='width=device-width'><h2 style='font-family:sans-serif'>You're connected. Waypoint is at http://waypoint.lan</h2>")
+            return self.redirect(DASH)
+        if host in LOCAL_NAMES:
+            return self.send(200, body=portal_page(online)) if path.startswith("/portal") else self.redirect(DASH)
+        pr = probe_for(host, path)
+        if pr:
+            if ok or not status["captive"]:
+                return self.send(204) if pr[0] == 204 else self.send(200, pr[0], pr[1])
+            return self.send(200, body=portal_page(online))
+        # any other plain-HTTP site: accepted devices (offline wildcard DNS) or new devices
+        return self.redirect(DASH if ok else f"http://{GW}/portal")
+
+
+# ------------------------------------------------------------------------------------- DNS (offline)
+def dns_answer(q):
+    if len(q) < 12:
+        return None
+    i, labels = 12, []
+    while i < len(q) and q[i]:
+        n = q[i]; labels.append(q[i + 1:i + 1 + n]); i += 1 + n
+    if i + 5 > len(q):
+        return None
+    qtype = int.from_bytes(q[i + 1:i + 3], "big")
+    question = q[12:i + 5]
+    an = qtype == 1
+    hdr = q[:2] + b"\x81\x80" + b"\x00\x01" + (b"\x00\x01" if an else b"\x00\x00") + b"\x00\x00\x00\x00"
+    body = question
+    if an:
+        body += b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x0a\x00\x04" + socket.inet_aton(GW)
+    return hdr + body
+
+
+def dns_server():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("0.0.0.0", DNS_PORT))
+    while True:
+        try:
+            q, addr = s.recvfrom(1500)
+            if ipaddress.ip_address(addr[0]) not in NET:
+                continue
+            r = dns_answer(q)
+            if r:
+                s.sendto(r, addr)
+        except Exception as e:  # keep serving
+            log(f"dns: {e}")
+
+
+# ------------------------------------------------------------------------------------- iptables
+def ipt(*a):
+    return subprocess.run(["iptables", "-t", "nat", *a], capture_output=True, text=True)
+
+
+_last_rules = None
+
+
+def sync_rules():
+    global _last_rules
+    iface = status["iface"]
+    if not iface:
+        return
+    rules = [["-p", "tcp", "-d", GW, "--dport", "80", "-j", "REDIRECT", "--to-ports", str(HTTP_PORT)]]
+    if status["captive"]:
+        if status["mode"] == "offline":
+            rules.append(["-p", "udp", "--dport", "53", "-j", "REDIRECT", "--to-ports", str(DNS_PORT)])
+        for m in sorted(accepted()):
+            rules.append(["-m", "mac", "--mac-source", m, "-j", "RETURN"])
+        rules.append(["-p", "tcp", "--dport", "80", "-j", "REDIRECT", "--to-ports", str(HTTP_PORT)])
+    key = (iface, json.dumps(rules))
+    with lock:
+        if key == _last_rules:
+            return
+        ipt("-N", CHAIN); ipt("-F", CHAIN)
+        for r in rules:
+            ipt("-A", CHAIN, *r)
+        if ipt("-C", "PREROUTING", "-i", iface, "-j", CHAIN).returncode != 0:
+            ipt("-I", "PREROUTING", "-i", iface, "-j", CHAIN)
+        _last_rules = key
+    log(f"rules: captive={status['captive']} mode={status['mode']} accepted={len(rules) - 2 if status['captive'] else 0}")
+
+
+def uplink_online():
+    for host in ("1.1.1.1", "8.8.8.8", "9.9.9.9"):
+        try:
+            socket.create_connection((host, 53), timeout=3).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def main():
+    os.makedirs(STATE_DIR, exist_ok=True)
+    srv = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=dns_server, daemon=True).start()
+    log(f"listening on :{HTTP_PORT} (http) and :{DNS_PORT} (dns), hotspot clients only")
+    streak, last = 0, None
+    next_check = 0
+    while True:
+        card = (read_json(WIFI_JSON, {}) or {}).get("hotspot") or {}
+        status["iface"] = card.get("iface")
+        status["captive"] = captive_enabled()
+        if time.time() >= next_check:
+            on = uplink_online(); next_check = time.time() + 30
+            streak = streak + 1 if on == last else 1; last = on
+            if status["online"] is None or streak >= 2:      # debounce: two checks in a row
+                status["online"] = on
+                status["mode"] = "online" if on else "offline"
+        sync_rules()
+        write_json(os.path.join(STATE_DIR, "portal.json"), {"captive": status["captive"], "mode": status["mode"],
+                   "online": status["online"], "accepted": len(accepted()), "updated": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
