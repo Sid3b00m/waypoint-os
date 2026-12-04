@@ -407,7 +407,7 @@ class AiCtl(unittest.TestCase):
                 return (0, json.dumps([self.container])) if self.container else (1, "no such")
             if args[0] == "run":
                 if not self.run_ok:
-                    return 125, "boom: cannot start"
+                    return 125, "0123abcd\ndocker: Error response from daemon: boom: cannot start\n\nRun 'docker run --help'"
                 self.container = json.loads(json.dumps(self.INSPECT)); self.last_run = list(args)
                 self.container["Config"]["Image"] = args[-1]
                 return 0, "id"
@@ -526,6 +526,7 @@ class AiCtl(unittest.TestCase):
         self.run_ok = False
         self.assertEqual(self.a.do_setup("auto", None, False), 1)
         s = self.state(); self.assertEqual(s["phase"], "failed"); self.assertIn("old one was put back", s["message"])
+        self.assertEqual([x["state"] for x in s["steps"] if x["id"] == "container"], ["failed"])
         self.assertIn(("rename", "nomad_ollama.old", "nomad_ollama"), self.calls); self.assertIn(("start", "nomad_ollama"), self.calls)
 
     def test_missing_ollama_container_is_explained(self):

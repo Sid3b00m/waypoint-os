@@ -81,6 +81,16 @@ Driver branches come from Ubuntu's own `Modaliases` data (`hwdetect/data/nvidia-
 | Intel Data Center GPU Max | 1100/1550 | xe `force_probe`, best effort |
 | VMs / BMC | virtio, QXL, bochs, ASPEED, Matrox | display only, CPU |
 
+## Swapping graphics cards: Settings > AI hardware
+Detection (`nomad-hwdetect`) runs at every boot, but the Ollama container is created once. After a card swap the container can still be a CPU one. **Command Center > Settings > AI Hardware** (admin password, same gate as Admin & Power) fixes that with one button:
+
+* shows the detected GPU(s), the backend Ollama really uses (read from its log: CPU / Vulkan / ROCm / CUDA), models, what is loaded and the last speed test;
+* **Re-detect & set up AI** writes `/var/lib/nomad/ai/control.json`; `nomad-ai-ctl.path` runs `nomad-ai apply` as root. It accepts only the words `setup|refresh`, `auto|cpu|vulkan|rocm|cuda`, a GPU number 0-15 and a boolean, only when fresh (<2 min) and unused. Steps: `nomad-hwdetect gpu` -> `nomad-gpu-apply` (kernel params, NVIDIA driver + container toolkit; the same code as first boot, with auto-reboot off) -> recreate `nomad_ollama` (image, `/dev/dri` `/dev/kfd` or `--gpus`, env; models and settings kept; the old container is kept until the new one answers and restored if not) -> verify the GPU is really used (Ollama log + `/api/ps`) -> speed test GPU vs CPU (`num_gpu: 0`) -> **falls back to CPU with the reason** if the GPU can't be used. Progress and the log stream to the page.
+* If a driver or kernel setting needs a restart (NVIDIA driver, `amdgpu.si_support`), the page says so and offers **Reboot now**; press the button again afterwards.
+* Advanced: force a backend (CPU for testing, Vulkan, ROCm, CUDA) or one card of several.
+* **Banner:** `nomad-ai-boot.service` runs after hardware detection at every boot and compares the GPU set with the one AI was last set up for. If it differs, or AI was never set up for this hardware, the home page shows *New hardware detected - set up AI*. It **never reconfigures by itself**: a driver install can need a reboot and swapping cards on a bench must not silently rebuild the AI container. (The existing first-boot driver install in `nomad-gpu-apply` is unchanged.)
+* Tested on bare metal: AMD Radeon Pro WX 5100 (Polaris, gfx803; not on the ROCm list) -> Vulkan/RADV, 100% of the model on the GPU. NVIDIA and ROCm paths are unit-tested only.
+
 ## SDR coverage
 RTL-SDR (DVB driver blacklisted), HackRF, Airspy R2/Mini, Airspy HF+, LimeSDR/Mini, PlutoSDR (libiio), USRP B2xx/B200mini (UHD; FPGA images via `uhd_images_downloader` or USB), KrakenSDR (5 RTL dongles, serials 1000-1004), SDRplay RSP1/1A/1B/2/duo/dx/dx-R2 (detected; the API is proprietary, so it is an **online install only**), Nuand bladeRF / bladeRF 2.0 micro (SoapyBladeRF). SoapySDR plus all modules are on the ISO.
 
