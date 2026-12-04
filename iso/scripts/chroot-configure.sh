@@ -87,6 +87,8 @@ systemctl enable nomad-live.service nomad-identity.service nomad-hwdetect.servic
   NetworkManager.service ssh.service avahi-daemon.service nomad-radio-ctl.path \
   nomad-hotspot.service nomad-hotspot-ctl.path nomad-admin-init.service nomad-admin-ctl.path nomad-terminal.service >/dev/null 2>&1
 [[ -f /etc/systemd/system/nomad-library-firstboot.service ]] && systemctl enable nomad-library-firstboot.service >/dev/null 2>&1
+# the ttyd package ships its own ttyd.service (loopback TCP, login): we run our own socket-only unit instead
+systemctl disable ttyd.service >/dev/null 2>&1 || true; systemctl mask ttyd.service >/dev/null 2>&1 || true
 systemctl disable radio-ai-gateway.service >/dev/null 2>&1 || true
 # docker/containerd must not start in the live session (no point, and it would write /var/lib/docker)
 mkdir -p /etc/systemd/system/docker.service.d /etc/systemd/system/containerd.service.d

@@ -81,6 +81,8 @@ fi
 
 # 7. feature post-steps
 /usr/lib/nomad/nomad-admin boot || true      # first-boot style: makes an admin password only if none exists
+# the ttyd package auto-starts its own loopback-TCP service; we only want our socket-only one
+systemctl disable --now ttyd.service >/dev/null 2>&1 || true; systemctl mask ttyd.service >/dev/null 2>&1 || true
 systemctl restart nomad-terminal.service 2>/dev/null || true
 /usr/lib/nomad/hwdetect/nomad-hwdetect wifi --write || true
 systemctl restart nomad-hotspot.service || true
