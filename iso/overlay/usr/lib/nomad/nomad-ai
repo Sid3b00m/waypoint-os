@@ -204,11 +204,14 @@ def plan(gpu_json, mode, index, current_image, env_file):
     env, devices, gpus, notes = {}, [], None, []
     if variant == "vulkan":
         env["OLLAMA_VULKAN"] = "1"; devices = ["/dev/dri"]
+        # Ollama drops integrated GPUs unless this is set (Kabini, Intel iGPU, etc.)
+        env["OLLAMA_IGPU_ENABLE"] = "1"
         if index is not None:
             env["GGML_VK_VISIBLE_DEVICES"] = str(index)
     elif variant == "rocm":
         base = "ollama/ollama:rocm"
         devices = ["/dev/kfd", "/dev/dri"]
+        env["OLLAMA_IGPU_ENABLE"] = "1"
         override = (gpu_json.get("ollama") or {}).get("env") or []
         for e in override:
             if e.startswith("HSA_OVERRIDE_GFX_VERSION="):

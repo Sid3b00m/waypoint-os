@@ -441,8 +441,14 @@ class AiCtl(unittest.TestCase):
     # ---- pure functions
     def test_plan_wx5100_auto_is_vulkan(self):
         pl = self.a.plan(self.GPU, "auto", None, "ollama/ollama:0.33.3", {})
-        self.assertEqual((pl["variant"], pl["devices"], pl["env"]), ("vulkan", ["/dev/dri"], {"OLLAMA_VULKAN": "1"}))
+        self.assertEqual((pl["variant"], pl["devices"], pl["env"]), ("vulkan", ["/dev/dri"], {"OLLAMA_VULKAN": "1", "OLLAMA_IGPU_ENABLE": "1"}))
         self.assertEqual(pl["gpu"], "AMD Radeon Pro WX 5100"); self.assertEqual(pl["image"], "ollama/ollama:0.33.3")
+
+    def test_plan_enables_integrated_gpus_for_vulkan(self):
+        pl = self.a.plan(self.GPU, "auto", None, "ollama/ollama:0.33.3", {})
+        self.assertEqual(pl["env"].get("OLLAMA_IGPU_ENABLE"), "1")
+        cpu = self.a.plan(self.GPU, "cpu", None, "ollama/ollama:0.33.3", {})
+        self.assertNotIn("OLLAMA_IGPU_ENABLE", cpu["env"])
 
     def test_plan_overrides(self):
         cpu = self.a.plan(self.GPU, "cpu", None, "ollama/ollama:0.33.3", {})
