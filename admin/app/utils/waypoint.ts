@@ -496,3 +496,9 @@ export function validateBackupRequest(input: { action?: unknown; archive?: unkno
   }
   return { ok: false, message: 'Unknown backup action.' }
 }
+
+/** Settings toggle: "back up automatically when the USB drive is plugged in". Only a real boolean is accepted. */
+export function validateAutoBackupRequest(input: { enabled?: unknown }): { ok: true; enabled: boolean } | { ok: false; message: string } {
+  if (typeof input?.enabled !== 'boolean') return { ok: false, message: 'Turn automatic backup on or off.' }
+  return { ok: true, enabled: input.enabled }
+}

@@ -1,2 +1,4 @@
 # Project Nomad: a drive labelled NOMAD-DATA triggers an offline content import.
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="NOMAD-DATA", RUN+="/usr/bin/systemctl --no-block start nomad-usb-import.service"
+# Waypoint OS: automatic backup on plug-in. The service does nothing unless the owner turned it on (Settings > Backup).
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="NOMAD-DATA", RUN+="/usr/bin/systemctl --no-block start nomad-backup-auto.service"

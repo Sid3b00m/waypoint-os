@@ -1,0 +1,10 @@
+[Unit]
+Description=Automatic backup when a NOMAD-DATA USB drive is plugged in (only if turned on in the Command Center)
+ConditionKernelCommandLine=!boot=casper
+After=nomad-stack.service nomad-usb-import.service
+
+[Service]
+Type=oneshot
+# Give the drive a moment to settle and its /dev/disk/by-label link to appear.
+ExecStartPre=/bin/sleep 5
+ExecStart=/usr/lib/nomad/nomad-backup auto

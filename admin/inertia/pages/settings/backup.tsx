@@ -13,6 +13,7 @@ type Status = {
   detail: string | null
   updated: string | null
   archives: Archive[]
+  auto: boolean
 }
 
 const mb = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`)
@@ -49,6 +50,17 @@ export default function BackupPage({ backup }: { backup: Status }) {
     }
   }
 
+  async function toggleAuto(enabled: boolean) {
+    setMsg(null)
+    try {
+      const r = await axios.post('/api/backup/auto', { enabled })
+      setSt((s) => ({ ...s, auto: r.data.enabled }))
+      setMsg(r.data.message)
+    } catch (e: any) {
+      setMsg(e?.response?.data?.message || 'Could not save the setting.')
+    }
+  }
+
   return (
     <SettingsLayout>
       <Head title="Backup & Restore" />
@@ -82,6 +94,14 @@ export default function BackupPage({ backup }: { backup: Status }) {
                   Look for backups on USB
                 </StyledButton>
               </div>
+              <label className="flex items-start gap-2 mb-4 text-sm max-w-xl">
+                <input type="checkbox" className="mt-1" checked={st.auto} onChange={(e) => toggleAuto(e.target.checked)} data-testid="auto-backup" />
+                <span>
+                  <b>Back up automatically when the NOMAD-DATA drive is plugged in</b> (off by default). Automatic backups are{' '}
+                  <b>never password-protected</b>, because the password cannot be stored safely. They are skipped if one ran in the last hour.
+                  Use the button above for an encrypted backup.
+                </span>
+              </label>
               <div aria-live="polite" className="mb-6 text-sm" data-testid="backup-status">
                 {running && <p>Working... {st.detail}</p>}
                 {!running && st.error && <p className="text-red-700" role="alert">{st.error}</p>}

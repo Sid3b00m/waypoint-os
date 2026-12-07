@@ -14,6 +14,7 @@ import {
   summarizeFirstBoot,
   summarizeGpu,
   validateBackupRequest,
+  validateAutoBackupRequest,
   summarizeLibrary,
   summarizeSdr,
   validateRadioSettings,
@@ -184,4 +185,10 @@ test('backup: optional password is validated and only travels with backup/protec
   assert.equal(validateBackupRequest({ action: 'restore', archive: enc }).ok, false)
   assert.equal((validateBackupRequest({ action: 'restore', archive: enc, password: 'longenough1' }) as any).password, 'longenough1')
   assert.equal((validateBackupRequest({ action: 'scan', password: 'longenough1' }) as any).password, undefined)
+})
+
+test('auto backup toggle: only a real boolean is accepted', () => {
+  assert.deepEqual(validateAutoBackupRequest({ enabled: true }), { ok: true, enabled: true })
+  assert.deepEqual(validateAutoBackupRequest({ enabled: false }), { ok: true, enabled: false })
+  for (const enabled of ['true', 1, null, undefined, 'yes; rm -rf /']) assert.equal(validateAutoBackupRequest({ enabled }).ok, false, String(enabled))
 })
