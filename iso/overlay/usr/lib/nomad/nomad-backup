@@ -20,6 +20,10 @@ drive safe). A lost password cannot be recovered.
   nomad-backup backup    write a new archive to the USB drive
   nomad-backup restore <file>   restore from an archive on the USB drive
   nomad-backup scan      list archives on the USB drive into state.json
+  nomad-backup auto      run by udev when a NOMAD-DATA drive is plugged in: back up ONLY if the owner
+                         turned "Back up automatically when the USB drive is plugged in" on
+                         (STATE_DIR/auto.json = {"enabled": true}). Off by default. Always unencrypted
+                         (a password cannot be stored safely), at most one per AUTO_MIN_GAP seconds.
 """
 import json, os, re, shutil, subprocess, sys, tarfile, tempfile, time
 
@@ -31,6 +35,8 @@ SUBDIR = "waypoint-backups"
 LOG = os.environ.get("NOMAD_BACKUP_LOG", "/var/log/nomad/backup.log")
 NAME_RE = re.compile(r"^nomad-backup-[0-9]{8}-[0-9]{6}\.tar\.gz(\.gpg)?$")
 PW_FILE = "password"  # in STATE_DIR, mode 0600, written by the dashboard before control.json; deleted after every run
+AUTO_FILE = "auto.json"  # {"enabled": true}; written by the Command Center settings toggle
+AUTO_MIN_GAP = int(os.environ.get("NOMAD_AUTO_MIN_GAP", "3600"))  # a re-plug within an hour does not repeat the backup
 KEEP = 5  # newest archives kept on the drive
 # archive-relative name -> host path
 FILES = {
@@ -274,6 +280,30 @@ def run(fn, *a):
         return 1
 
 
+def auto_enabled():
+    """Only a real JSON boolean true turns it on; anything else (missing, broken, \"yes\") is off."""
+    return (read_json(os.path.join(STATE_DIR, AUTO_FILE), {}) or {}).get("enabled") is True
+
+
+def auto():
+    if not auto_enabled():
+        return 0
+    st = read_json(os.path.join(STATE_DIR, "state.json"), {}) or {}
+    if st.get("phase") == "running":
+        log("auto: a backup or restore is already running; skipped")
+        return 0
+    last = st.get("last_auto_epoch")
+    if isinstance(last, (int, float)) and 0 <= time.time() - last < AUTO_MIN_GAP:
+        log("auto: backed up recently; skipped")
+        return 0
+    write_state(last_auto_epoch=time.time())
+    log("auto: NOMAD-DATA plugged in, automatic backup is on")
+    rc = run(backup, None)
+    if rc == 0:
+        write_state(detail=(read_json(os.path.join(STATE_DIR, "state.json"), {}) or {}).get("detail", "") + " (automatic)")
+    return rc
+
+
 def apply():
     ctl = read_json(os.path.join(STATE_DIR, "control.json"), {}) or {}
     action = ctl.get("action")  # only these two fields are trusted
@@ -297,5 +327,7 @@ if __name__ == "__main__":
         sys.exit(run(restore, sys.argv[2], take_password()))
     if cmd == "scan":
         sys.exit(run(scan))
+    if cmd == "auto":
+        sys.exit(auto())
     print(__doc__)
     sys.exit(2)

@@ -42,6 +42,12 @@ export default class WaypointController {
     return this.svc.backupStatus()
   }
 
+  async backupAuto(ctx: HttpContext) {
+    if (!this.sameOrigin(ctx)) return ctx.response.status(403).send({ message: 'Cross-site request refused' })
+    const res = await this.svc.setAutoBackup(ctx.request.body())
+    return ctx.response.status(res.ok ? 200 : 422).send(res)
+  }
+
   async backupRequest(ctx: HttpContext) {
     if (!this.sameOrigin(ctx)) return ctx.response.status(403).send({ message: 'Cross-site request refused' })
     const res = await this.svc.requestBackup(ctx.request.body())

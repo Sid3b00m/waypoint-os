@@ -158,6 +158,35 @@ class BackupCtl(unittest.TestCase):
     def state(self):
         return json.load(open(os.path.join(self.b.STATE_DIR, "state.json")))
 
+    def _auto_setup(self, ctl):
+        self.calls = []
+        self.b.backup = lambda pw=None: self.calls.append(("backup", pw)) or 0
+        if ctl is not None:
+            os.makedirs(self.b.STATE_DIR, exist_ok=True)
+            open(os.path.join(self.b.STATE_DIR, "auto.json"), "w").write(ctl)
+
+    def test_auto_does_nothing_unless_enabled(self):
+        for ctl in (None, "{}", '{"enabled": false}', '{"enabled": "true"}', '{"enabled": 1}', "not json"):
+            self._auto_setup(ctl)
+            self.assertEqual(self.b.auto(), 0)
+            self.assertEqual(self.calls, [], ctl)
+
+    def test_auto_backs_up_unencrypted_when_enabled_then_rate_limits(self):
+        self._auto_setup('{"enabled": true}')
+        self.assertEqual(self.b.auto(), 0)
+        self.assertEqual(self.calls, [("backup", None)])
+        self.b.auto()  # drive re-plugged straight away
+        self.assertEqual(len(self.calls), 1)
+        self.b.AUTO_MIN_GAP = 0
+        self.b.auto()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_auto_skips_while_another_run_is_in_progress(self):
+        self._auto_setup('{"enabled": true}')
+        self.b.write_state(phase="running")
+        self.b.auto()
+        self.assertEqual(self.calls, [])
+
     def test_backup_then_restore_round_trip(self):
         self.assertEqual(self.b.backup(), 0)
         st = self.state(); self.assertEqual(st["phase"], "done"); self.assertEqual(len(st["archives"]), 1)

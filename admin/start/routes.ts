@@ -157,6 +157,10 @@ router
       summary: 'USB backup/restore status and the backups found on the NOMAD-DATA drive',
       tags: ['backup'],
     })
+    documented(router.post('/auto', [WaypointController, 'backupAuto']), {
+      summary: 'Turn automatic backup on plug-in of the NOMAD-DATA drive on or off (off by default)',
+      tags: ['backup'],
+    })
     documented(router.post('/', [WaypointController, 'backupRequest']), {
       summary: 'Ask the host to back up to, scan, or restore from the NOMAD-DATA USB drive',
       tags: ['backup'],

@@ -21,6 +21,7 @@ import {
   summarizeLibrary,
   summarizeSdr,
   validateBackupRequest,
+  validateAutoBackupRequest,
   validateRadioSettings,
 } from '../utils/waypoint.js'
 
@@ -253,7 +254,22 @@ export class WaypointService {
       detail: (state?.detail as string) || null,
       updated: (state?.updated as string) || null,
       archives: Array.isArray(state?.archives) ? state.archives : [],
+      auto: (await this.json(this.p('backup-state', 'auto.json')))?.enabled === true,
     }
+  }
+
+  async setAutoBackup(input: { enabled?: unknown }) {
+    if (!(await this.exists(this.p('backup-state')))) {
+      return { ok: false, message: 'Backup is only available on a Waypoint OS install.' }
+    }
+    const v = validateAutoBackupRequest(input)
+    if (!v.ok) return v
+    try {
+      await this.writeAtomic(this.p('backup-state', 'auto.json'), JSON.stringify({ enabled: v.enabled }), 0o644)
+    } catch (err: any) {
+      return { ok: false, message: `Could not save the setting (${err?.code || err?.message || err}).` }
+    }
+    return { ok: true, enabled: v.enabled, message: v.enabled ? 'Automatic backup is on.' : 'Automatic backup is off.' }
   }
 
   async requestBackup(input: { action?: unknown; archive?: unknown; password?: unknown }) {
