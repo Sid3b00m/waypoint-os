@@ -113,7 +113,40 @@ export class WaypointService {
     } catch (e) {
       logger.warn(`[WaypointService] Books service lookup failed: ${(e as Error).message}`)
     }
-    return { ...summary, uploadsPending, books }
+    const tierState = await this.json(this.p('library-state', 'state.json'))
+    const tierControl = await this.json(this.p('library-state', 'control.json'))
+    const canSwitchTier = await this.exists(this.p('library-state'))
+    return {
+      ...summary,
+      uploadsPending,
+      books,
+      canSwitchTier,
+      fullRequested: tierControl?.tier === 'full' || tierState?.requested === 'full',
+      tierError: typeof tierState?.error === 'string' ? tierState.error : null,
+    }
+  }
+
+  /** Ask the host to fetch and import the Full tier (nomad-library-ctl.path -> nomad-library-tier). */
+  async requestFullLibrary() {
+    if (!(await this.exists(this.p('library-state')))) {
+      return { ok: false, message: 'Switching tiers is only available on a Waypoint OS install.' }
+    }
+    const lib = await this.library()
+    if (lib.tier === 'full' && lib.state === 'ready') {
+      return { ok: false, message: 'The Full library is already installed.' }
+    }
+    try {
+      await this.writeAtomic(
+        this.p('library-state', 'control.json'),
+        JSON.stringify({ tier: 'full', requested_at: new Date().toISOString(), by: 'command-center' }, null, 1)
+      )
+    } catch (err: any) {
+      return { ok: false, message: `Could not write the library request (${err?.code || err?.message || err}).` }
+    }
+    return {
+      ok: true,
+      message: 'Downloading the rest of the library. This can take a while; books appear in Books as they are imported.',
+    }
   }
 
   /** Books admin login for the Command Center only (the :8099 page no longer shows it). */

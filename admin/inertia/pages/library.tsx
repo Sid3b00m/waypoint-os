@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconBook, IconBooks, IconExternalLink, IconUpload } from '@tabler/icons-react'
 import axios from 'axios'
 import AppLayout from '~/layouts/AppLayout'
@@ -51,6 +51,78 @@ function BooksLogin() {
       {creds.password ? <code className="select-all">{creds.password}</code> : <span>default <code>admin123</code> (not randomized yet)</span>}
       . Change it in the Books app after signing in.
     </p>
+  )
+}
+
+
+type TierInfo = {
+  tier: string
+  state: string
+  fullCount: number | null
+  tierCount: number | null
+  downloaded: number
+  imported: number
+  canSwitchTier: boolean
+  fullRequested: boolean
+  tierError: string | null
+}
+
+/** Switch from the Essentials to the Full survival library without editing files on the box. */
+function FullLibraryCard() {
+  const [info, setInfo] = useState<TierInfo | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const load = useCallback(async () => {
+    try {
+      const { data } = await axios.get('/api/waypoint/overview')
+      setInfo(data?.library ?? null)
+    } catch {
+      setInfo(null)
+    }
+  }, [])
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 15000)
+    return () => clearInterval(t)
+  }, [load])
+  if (!info || !info.canSwitchTier) return null
+  const isFull = info.tier === 'full'
+  const working = info.fullRequested && !(isFull && info.state === 'ready')
+  const go = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const { data } = await axios.post('/api/waypoint/library/full')
+      setMsg({ type: 'success', message: data.message })
+    } catch (e: any) {
+      setMsg({ type: 'error', message: e?.response?.data?.message || 'Could not start the download.' })
+    } finally {
+      setBusy(false)
+      load()
+    }
+  }
+  return (
+    <div className="rounded border border-border-default p-4" data-testid="full-library">
+      <h2 className="font-semibold mb-2">Survival library size</h2>
+      {isFull && info.state === 'ready' ? (
+        <p className="text-sm">The Full library is installed ({info.imported} books).</p>
+      ) : (
+        <>
+          <p className="text-sm text-text-muted">
+            You have the Essentials set{info.tierCount ? ` (${info.tierCount} books)` : ''}. The Full library
+            {info.fullCount ? ` has ${info.fullCount} books` : ' has more books'} and needs about 2.5 GB of
+            disk space and an internet connection.
+          </p>
+          <div className="mt-3">
+            <StyledButton variant="primary" onClick={go} disabled={busy || working}>
+              {working ? 'Downloading the rest…' : 'Download the full library'}
+            </StyledButton>
+          </div>
+        </>
+      )}
+      {info.tierError && <p className="text-sm text-red-700 mt-2">{info.tierError}</p>}
+      {msg && <div className="mt-3"><Alert type={msg.type} title={msg.message} /></div>}
+    </div>
   )
 }
 
@@ -210,6 +282,8 @@ export default function LibraryPage(props: { library: LibraryStatus }) {
             )}
           </div>
         </div>
+
+        <FullLibraryCard />
 
         {status.packs.length > 0 && (
           <div className="rounded border border-border-default p-4">

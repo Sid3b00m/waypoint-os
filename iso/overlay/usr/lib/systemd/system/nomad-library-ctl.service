@@ -1,0 +1,7 @@
+[Unit]
+Description=Apply the survival library tier request from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-library-tier apply

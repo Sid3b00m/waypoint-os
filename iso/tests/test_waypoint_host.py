@@ -134,5 +134,60 @@ class StatusPage(unittest.TestCase):
         self.assertIn("/library", html); self.assertIn("Waypoint OS", html)
         os.unlink(f.name)
 
+class LibraryTier(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); t = self.tmp.name
+        os.environ["NOMAD_LIBRARY_STATE"] = os.path.join(t, "state"); os.makedirs(os.environ["NOMAD_LIBRARY_STATE"])
+        os.environ["NOMAD_LIBRARY_ENV"] = os.path.join(t, "library.env")
+        os.environ["NOMAD_LIBRARY_MARKER"] = os.path.join(t, "done")
+        open(os.environ["NOMAD_LIBRARY_MARKER"], "w").write("x")
+        open(os.environ["NOMAD_LIBRARY_ENV"], "w").write("# comment\nNOMAD_LIBRARY_TIER=essentials\nOTHER=1\n")
+        self.m = load("nomad_library_tier", os.path.join(LIB, "nomad-library-tier"))
+        self.calls = []
+        def fake(*cmd):
+            self.calls.append(list(cmd))
+            class R: returncode = 0; stderr = ""; stdout = ""
+            return R()
+        self.m.sh = fake
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def req(self, obj):
+        with open(os.path.join(os.environ["NOMAD_LIBRARY_STATE"], "control.json"), "w") as f:
+            json.dump(obj, f)
+
+    def state(self):
+        return json.load(open(os.path.join(os.environ["NOMAD_LIBRARY_STATE"], "state.json")))
+
+    def test_full_request_sets_env_clears_marker_starts_unit(self):
+        self.req({"tier": "full"}); self.assertEqual(self.m.apply(), 0)
+        env = open(os.environ["NOMAD_LIBRARY_ENV"]).read()
+        self.assertIn("NOMAD_LIBRARY_TIER=full", env); self.assertNotIn("essentials", env)
+        self.assertIn("OTHER=1", env); self.assertIn("# comment", env)
+        self.assertFalse(os.path.exists(os.environ["NOMAD_LIBRARY_MARKER"]))
+        self.assertIn(["systemctl", "start", "--no-block", "nomad-library-firstboot.service"], self.calls)
+        self.assertEqual(self.state()["phase"], "started")
+
+    def test_anything_but_exact_full_is_ignored(self):
+        for bad in ({"tier": "full; rm -rf /"}, {"tier": "essentials"}, {"tier": True}, ["full"]):
+            self.req(bad); self.m.apply()
+        self.assertEqual(self.calls, [])
+        self.assertIn("essentials", open(os.environ["NOMAD_LIBRARY_ENV"]).read())
+        self.assertTrue(os.path.exists(os.environ["NOMAD_LIBRARY_MARKER"]))
+
+    def test_missing_env_line_is_added_and_bad_json_is_harmless(self):
+        open(os.environ["NOMAD_LIBRARY_ENV"], "w").write("X=1\n")
+        self.req({"tier": "full"}); self.m.apply()
+        self.assertIn("NOMAD_LIBRARY_TIER=full", open(os.environ["NOMAD_LIBRARY_ENV"]).read())
+        open(os.path.join(os.environ["NOMAD_LIBRARY_STATE"], "control.json"), "w").write("{not json")
+        self.assertEqual(self.m.apply(), 0)
+
+    def test_path_unit_watches_the_control_file(self):
+        unit = open(os.path.join(LIB, "..", "systemd", "system", "nomad-library-ctl.path")).read()
+        self.assertIn("PathChanged=/var/lib/nomad/library/control.json", unit)
+        self.assertNotIn("MakeDirectory", unit)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

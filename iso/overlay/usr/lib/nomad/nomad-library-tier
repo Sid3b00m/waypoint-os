@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""nomad-library-tier: switch the survival library to the Full tier from the Command Center.
+
+The Command Center (container) writes /var/lib/nomad/library/control.json = {"tier": "full"};
+nomad-library-ctl.path runs `nomad-library-tier apply` as root. Only the exact string "full" is
+honoured; nothing from the file is ever passed to a shell. Fetching/importing is done by the
+existing nomad-library-firstboot.service (items already present are verified and skipped).
+State for the dashboard: /var/lib/nomad/library/state.json
+"""
+import json, os, re, subprocess, sys, time
+
+STATE_DIR = os.environ.get("NOMAD_LIBRARY_STATE", "/var/lib/nomad/library")
+ENV_FILE = os.environ.get("NOMAD_LIBRARY_ENV", "/etc/nomad/library.env")
+MARKER = os.environ.get("NOMAD_LIBRARY_MARKER", "/var/lib/nomad/survival-library.done")
+UNIT = "nomad-library-firstboot.service"
+
+
+def sh(*cmd):
+    return subprocess.run(list(cmd), capture_output=True, text=True)
+
+
+def write_state(**kw):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    path = os.path.join(STATE_DIR, "state.json")
+    st = {}
+    try:
+        st = json.load(open(path))
+    except (OSError, ValueError):
+        pass
+    st.update(kw)
+    st["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f, indent=1)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def set_tier_full():
+    lines = []
+    try:
+        lines = open(ENV_FILE).read().splitlines()
+    except OSError:
+        pass
+    out, done = [], False
+    for l in lines:
+        if re.match(r"^\s*NOMAD_LIBRARY_TIER=", l):
+            if not done:
+                out.append("NOMAD_LIBRARY_TIER=full")
+            done = True
+        else:
+            out.append(l)
+    if not done:
+        out.append("NOMAD_LIBRARY_TIER=full")
+    os.makedirs(os.path.dirname(ENV_FILE), exist_ok=True)
+    tmp = ENV_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(tmp, ENV_FILE)
+
+
+def apply():
+    try:
+        req = json.load(open(os.path.join(STATE_DIR, "control.json")))
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(req, dict) or req.get("tier") != "full":
+        write_state(phase="ignored", error="Only the Full tier can be requested.")
+        return 0
+    set_tier_full()
+    try:
+        os.remove(MARKER)
+    except FileNotFoundError:
+        pass
+    r = sh("systemctl", "start", "--no-block", UNIT)
+    if r.returncode != 0:
+        write_state(phase="error", requested="full", error=(r.stderr or "could not start the library download").strip()[:300])
+        return 1
+    write_state(phase="started", requested="full", error=None)
+    return 0
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "apply"
+    if cmd != "apply":
+        print(__doc__); sys.exit(2)
+    sys.exit(apply())

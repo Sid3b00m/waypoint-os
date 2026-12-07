@@ -129,6 +129,10 @@ router
       summary: 'Books app admin login (Command Center only; same-origin requests)',
       tags: ['waypoint'],
     })
+    documented(router.post('/library/full', [WaypointController, 'requestFullLibrary']), {
+      summary: 'Ask the host to download and import the Full survival library tier (same-origin requests)',
+      tags: ['waypoint'],
+    })
   })
   .prefix('/api/waypoint')
 router
