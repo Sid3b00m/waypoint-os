@@ -192,6 +192,7 @@ router
     router.get('/legal', [SettingsController, 'legal'])
     router.get('/radio', [WaypointController, 'radioPage'])
     router.get('/about', [WaypointController, 'aboutPage'])
+    router.get('/quick-start', [WaypointController, 'quickStartPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])
     router.get('/update', [SettingsController, 'update'])
