@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Waypoint OS backup / restore to a NOMAD-DATA USB drive.
+
+The Command Center (a container) never gets host root. It only writes
+/var/lib/nomad/backup/control.json = {"action": "backup"|"restore"|"scan", "archive": "<file name>"};
+nomad-backup-ctl.path notices it and runs `nomad-backup apply`, which reads ONLY those two fields
+(the archive name is validated: plain file name, nomad-backup-*.tar.gz, no slashes). Result goes
+back in /var/lib/nomad/backup/state.json.
+
+Archive = one tar.gz in <USB>/waypoint-backups/ holding: radio config, Books password file,
+user-added books + upload inbox, knowledge-base uploads, a MySQL dump of the Command Center
+database, and manifest.json. The downloadable survival library, maps, Wikipedia and AI models
+are NOT included (they re-download or re-import). The archive is NOT encrypted (it contains the
+Books password and radio settings): keep the drive safe.
+
+  nomad-backup apply     act on control.json (path unit)
+  nomad-backup backup    write a new archive to the USB drive
+  nomad-backup restore <file>   restore from an archive on the USB drive
+  nomad-backup scan      list archives on the USB drive into state.json
+"""
+import json, os, re, shutil, subprocess, sys, tarfile, tempfile, time
+
+STATE_DIR = os.environ.get("NOMAD_BACKUP_STATE", "/var/lib/nomad/backup")
+STORAGE = os.environ.get("NOMAD_STORAGE", "/opt/project-nomad/storage")
+LABEL = os.environ.get("NOMAD_USB_LABEL", "NOMAD-DATA")
+MNT = os.environ.get("NOMAD_BACKUP_MNT", "/media/nomad-backup")
+SUBDIR = "waypoint-backups"
+LOG = os.environ.get("NOMAD_BACKUP_LOG", "/var/log/nomad/backup.log")
+NAME_RE = re.compile(r"^nomad-backup-[0-9]{8}-[0-9]{6}\.tar\.gz$")
+KEEP = 5  # newest archives kept on the drive
+# archive-relative name -> host path
+FILES = {
+    "radio-etc": os.environ.get("NOMAD_RADIO_ETC", "/etc/radio-ai-gateway"),
+    "dashboard-etc": os.environ.get("NOMAD_DASHBOARD_ETC", "/etc/nomad/dashboard"),
+    "books": os.path.join(STORAGE, "books"),
+    "books-inbox": os.path.join(STORAGE, "books-inbox"),
+    "kb_uploads": os.path.join(STORAGE, "kb_uploads"),
+}
+DB_CONTAINER = "nomad_mysql"
+
+
+def log(msg):
+    line = f"[{time.strftime('%F %T')}] backup: {msg}"
+    print(line, file=sys.stderr)
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def sh(*cmd, **kw):
+    return subprocess.run(list(cmd), capture_output=True, text=True, **kw)
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def write_state(**kw):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    p = os.path.join(STATE_DIR, "state.json")
+    st = read_json(p, {}) or {}
+    st.update(kw, updated=time.strftime("%F %T"))
+    tmp = p + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f, indent=1)
+    os.replace(tmp, p)
+    return st
+
+
+def valid_name(n):
+    return isinstance(n, str) and bool(NAME_RE.match(n))
+
+
+class Usb:
+    """Mount the NOMAD-DATA drive read-write on a private mount point; always unmount (sync) after."""
+
+    def __enter__(self):
+        dev = f"/dev/disk/by-label/{LABEL}"
+        if not os.path.exists(dev):
+            raise RuntimeError(f"No USB drive labelled {LABEL} found. Plug one in (format it ext4, exFAT or FAT32 and name it {LABEL}).")
+        os.makedirs(MNT, exist_ok=True)
+        self.mounted = False
+        if not os.path.ismount(MNT):
+            r = sh("mount", dev, MNT)
+            if r.returncode:
+                raise RuntimeError(f"Could not mount the USB drive: {r.stderr.strip() or 'mount failed'}")
+            self.mounted = True
+        self.dir = os.path.join(MNT, SUBDIR)
+        return self
+
+    def __exit__(self, *a):
+        sh("sync")
+        if self.mounted:
+            sh("umount", MNT)
+
+
+def list_archives(d):
+    out = []
+    try:
+        for n in sorted(os.listdir(d), reverse=True):
+            if valid_name(n):
+                s = os.stat(os.path.join(d, n))
+                out.append({"name": n, "bytes": s.st_size, "time": time.strftime("%F %T", time.localtime(s.st_mtime))})
+    except OSError:
+        pass
+    return out
+
+
+def dir_bytes(p):
+    t = 0
+    for root, _, files in os.walk(p):
+        for f in files:
+            try:
+                t += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return t
+
+
+def dump_db(dest):
+    r = sh("docker", "exec", DB_CONTAINER, "sh", "-c",
+           'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --no-tablespaces "${MYSQL_DATABASE:-nomad}"')
+    if r.returncode:
+        raise RuntimeError("Could not dump the Command Center database: " + (r.stderr.strip()[-200:] or "docker exec failed"))
+    with open(dest, "w") as f:
+        f.write(r.stdout)
+
+
+def backup():
+    write_state(phase="running", action="backup", error=None, detail="Writing backup to USB...")
+    with Usb() as usb, tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(usb.dir, exist_ok=True)
+        present = {k: v for k, v in FILES.items() if os.path.isdir(v)}
+        need = sum(dir_bytes(v) for v in present.values()) + 50 * 1024 * 1024
+        free = shutil.disk_usage(MNT).free
+        if need > free:
+            raise RuntimeError(f"Not enough room on the USB drive: need about {need // 2**20} MB, {free // 2**20} MB free.")
+        dump = os.path.join(tmp, "database.sql")
+        dump_db(dump)
+        manifest = {"format": 1, "created": time.strftime("%F %T"), "parts": sorted(present), "database": "database.sql"}
+        mf = os.path.join(tmp, "manifest.json")
+        with open(mf, "w") as f:
+            json.dump(manifest, f, indent=1)
+        name = time.strftime("nomad-backup-%Y%m%d-%H%M%S.tar.gz")
+        part = os.path.join(usb.dir, name + ".part")
+        with tarfile.open(part, "w:gz") as t:
+            t.add(mf, "manifest.json")
+            t.add(dump, "database.sql")
+            for k, v in present.items():
+                t.add(v, k)
+        os.replace(part, os.path.join(usb.dir, name))
+        for old in list_archives(usb.dir)[KEEP:]:
+            os.unlink(os.path.join(usb.dir, old["name"]))
+        archives = list_archives(usb.dir)
+    log(f"backup written: {name}")
+    write_state(phase="done", action="backup", error=None, detail=f"Backup saved: {name}", archives=archives)
+    return 0
+
+
+def safe_members(t):
+    for m in t.getmembers():
+        top = m.name.split("/")[0]
+        if m.name.startswith("/") or ".." in m.name.split("/") or not (m.isfile() or m.isdir()):
+            raise RuntimeError(f"Unsafe entry in archive: {m.name}")
+        if top not in FILES and m.name not in ("manifest.json", "database.sql"):
+            raise RuntimeError(f"Unexpected entry in archive: {m.name}")
+        yield m
+
+
+def restore(name):
+    if not valid_name(name):
+        raise RuntimeError("Invalid archive name.")
+    write_state(phase="running", action="restore", error=None, detail=f"Restoring {name}...")
+    with Usb() as usb, tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(usb.dir, name)
+        if not os.path.isfile(path):
+            raise RuntimeError("That backup is not on the USB drive.")
+        with tarfile.open(path, "r:gz") as t:
+            members = list(safe_members(t))
+            t.extractall(tmp, members=members, filter="data")
+        manifest = read_json(os.path.join(tmp, "manifest.json"))
+        if not manifest or manifest.get("format") != 1:
+            raise RuntimeError("This is not a Waypoint OS backup.")
+        sql = os.path.join(tmp, "database.sql")
+        if os.path.isfile(sql):
+            with open(sql) as f:
+                r = subprocess.run(["docker", "exec", "-i", DB_CONTAINER, "sh", "-c",
+                                    'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "${MYSQL_DATABASE:-nomad}"'],
+                                   stdin=f, capture_output=True, text=True)
+            if r.returncode:
+                raise RuntimeError("Could not restore the database: " + r.stderr.strip()[-200:])
+        for k, dest in FILES.items():
+            src = os.path.join(tmp, k)
+            if os.path.isdir(src):
+                os.makedirs(dest, exist_ok=True)
+                r = sh("cp", "-a", src + "/.", dest)
+                if r.returncode:
+                    raise RuntimeError(f"Could not restore {k}: {r.stderr.strip()[-200:]}")
+    log(f"restored: {name}")
+    write_state(phase="done", action="restore", error=None,
+                detail=f"Restored {name}. Restart the device (or the radio gateway) so everything picks up the restored settings.")
+    return 0
+
+
+def scan():
+    with Usb() as usb:
+        write_state(phase="idle", action="scan", error=None, detail=None, archives=list_archives(usb.dir))
+    return 0
+
+
+def run(fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:  # report to the Command Center instead of failing silently
+        log(f"error: {e}")
+        write_state(phase="error", error=str(e), detail=None)
+        return 1
+
+
+def apply():
+    ctl = read_json(os.path.join(STATE_DIR, "control.json"), {}) or {}
+    action = ctl.get("action")  # only these two fields are trusted
+    if action == "backup":
+        return run(backup)
+    if action == "restore":
+        return run(restore, ctl.get("archive"))
+    if action == "scan":
+        return run(scan)
+    return 0
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "apply":
+        sys.exit(apply())
+    if cmd == "backup":
+        sys.exit(run(backup))
+    if cmd == "restore" and len(sys.argv) > 2:
+        sys.exit(run(restore, sys.argv[2]))
+    if cmd == "scan":
+        sys.exit(run(scan))
+    print(__doc__)
+    sys.exit(2)

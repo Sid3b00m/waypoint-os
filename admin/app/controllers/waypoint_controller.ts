@@ -34,6 +34,20 @@ export default class WaypointController {
     })
   }
 
+  async backupPage({ inertia }: HttpContext) {
+    return inertia.render('settings/backup', { backup: await this.svc.backupStatus() })
+  }
+
+  async backupStatus() {
+    return this.svc.backupStatus()
+  }
+
+  async backupRequest(ctx: HttpContext) {
+    if (!this.sameOrigin(ctx)) return ctx.response.status(403).send({ message: 'Cross-site request refused' })
+    const res = await this.svc.requestBackup(ctx.request.body())
+    return ctx.response.status(res.ok ? 202 : 422).send(res)
+  }
+
   async aboutPage({ inertia }: HttpContext) {
     return inertia.render('settings/about', { waypoint: await this.svc.overview() })
   }

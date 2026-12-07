@@ -13,6 +13,7 @@ import {
   renderRadioConfigYaml,
   summarizeFirstBoot,
   summarizeGpu,
+  validateBackupRequest,
   summarizeLibrary,
   summarizeSdr,
   validateRadioSettings,
@@ -161,4 +162,15 @@ test('radio input validation rejects junk and path tricks', () => {
 test('every hardware preset and DTMF command from the brief exists', () => {
   assert.deepEqual(RADIO_PRESETS.map((p) => p.id).sort(), ['baofeng-aioc', 'baofeng-digirig', 'cm108-generic', 'generic-vox', 'motorola-xpr', 'rpi-gpio', 'signalink'])
   assert.deepEqual(DTMF_COMMANDS.map((c) => c.code), ['*11', '*10', '*0', '*2', '*3', '*99', '*98'])
+})
+
+test('backup: only whitelisted actions and plain archive names reach the host', () => {
+  assert.deepEqual(validateBackupRequest({ action: 'backup' }), { ok: true, control: { action: 'backup' } })
+  assert.deepEqual(validateBackupRequest({ action: 'scan', archive: '../x' }), { ok: true, control: { action: 'scan' } })
+  const good = 'nomad-backup-20261207-181500.tar.gz'
+  assert.deepEqual(validateBackupRequest({ action: 'restore', archive: good }), { ok: true, control: { action: 'restore', archive: good } })
+  for (const archive of ['../etc/passwd', '/etc/passwd', 'nomad-backup-1.tar.gz', good + '/..', 'x/' + good, undefined, 5]) {
+    assert.equal(validateBackupRequest({ action: 'restore', archive }).ok, false, String(archive))
+  }
+  assert.equal(validateBackupRequest({ action: 'rm -rf' }).ok, false)
 })
