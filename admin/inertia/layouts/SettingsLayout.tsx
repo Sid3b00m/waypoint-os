@@ -9,6 +9,7 @@ import {
   IconGavel,
   IconHeart,
   IconInfoCircle,
+  IconHeartbeat,
   IconRadio,
   IconMapRoute,
   IconMovie,
@@ -37,6 +38,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
 
   const navigation = [
     ...(aiAssistantInstallStatus.isInstalled ? [{ name: aiAssistantName, href: '/settings/models', icon: IconWand, current: false }] : []),
+    { name: 'Health Check', href: '/settings/health', icon: IconHeartbeat, current: false },
     { name: 'Radio Gateway', href: '/settings/radio', icon: IconRadio, current: false },
     { name: 'Supply Depot', href: '/supply-depot', icon: IconBox, current: false },
     { name: 'Benchmark', href: '/settings/benchmark', icon: IconChartBar, current: false },

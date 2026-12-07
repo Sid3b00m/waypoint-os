@@ -1,6 +1,6 @@
 import { WaypointService } from '#services/waypoint_service'
 import type { HttpContext } from '@adonisjs/core/http'
-import { DTMF_COMMANDS, RADIO_PRESETS, RADIO_PROFILES, isSameOriginRequest } from '../utils/waypoint.js'
+import { DTMF_COMMANDS, RADIO_PRESETS, RADIO_PROFILES, isSameOriginRequest, summarizeHealth } from '../utils/waypoint.js'
 
 /** Waypoint OS dashboard: hardware / library / first-boot / radio tiles, Radio settings, About. */
 export default class WaypointController {
@@ -32,6 +32,11 @@ export default class WaypointController {
         yaml: this.svc.radioYamlPreview(settings),
       },
     })
+  }
+
+  async healthPage({ inertia }: HttpContext) {
+    const overview = await this.svc.overview()
+    return inertia.render('settings/health', { checks: summarizeHealth(overview), hostAvailable: overview.hostAvailable })
   }
 
   async aboutPage({ inertia }: HttpContext) {
