@@ -237,7 +237,7 @@ const PHASE: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'mute
 export function DtmfCheatSheet({ dtmf, pinSet }: { dtmf: WaypointOverview['radio']['dtmf']; pinSet: boolean }) {
   return (
     <div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-sm">
         {dtmf.map((c) => (
           <div key={c.code} className="flex gap-2 items-center">
             <code className="font-mono font-bold bg-surface-secondary border border-border-subtle rounded px-1.5 min-w-[3.2rem] text-center">{c.code}</code>
@@ -357,10 +357,10 @@ function FirstBootCard({ fb }: { fb: WaypointOverview['firstBoot'] }) {
           {fb.online === false && <p className="text-sm text-amber-800 mt-1">Offline: downloads resume when the internet is back, or plug in a NOMAD-DATA USB drive.</p>}
           <ul className="mt-2 space-y-1 text-sm">
             {fb.steps.map((s) => (
-              <li key={s.key} className="flex items-start gap-2">
+              <li key={s.key} className="flex flex-wrap items-start gap-x-2">
                 <span className="mt-0.5"><StepIcon state={s.state} /></span>
-                <span className="font-semibold min-w-[11rem]">{s.label}</span>
-                <span className="text-text-secondary truncate" title={s.detail}>{s.detail || s.state}</span>
+                <span className="font-semibold sm:min-w-[11rem]">{s.label}</span>
+                <span className="text-text-secondary break-words min-w-0 basis-full sm:basis-auto sm:truncate pl-6 sm:pl-0" title={s.detail}>{s.detail || s.state}</span>
               </li>
             ))}
           </ul>
