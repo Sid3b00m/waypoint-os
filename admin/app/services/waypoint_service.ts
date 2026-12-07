@@ -19,6 +19,7 @@ import {
   summarizeFirstBoot,
   summarizeGpu,
   summarizeLibrary,
+  summarizePower,
   summarizeSdr,
   validateRadioSettings,
 } from '../utils/waypoint.js'
@@ -124,6 +125,24 @@ export class WaypointService {
       password: env.BOOKS_PASSWORD || null,
       port: Number(env.BOOKS_URL_PORT || 8420),
     }
+  }
+
+  /** Battery / AC status from the read-only /sys/class/power_supply mount. */
+  async power() {
+    const dir = this.p('power')
+    const raw: Record<string, Record<string, string>> = {}
+    try {
+      for (const name of await readdir(dir)) {
+        if (!/^[A-Za-z0-9._-]{1,40}$/.test(name)) continue
+        const f: Record<string, string> = {}
+        for (const k of ['type', 'status', 'capacity', 'online', 'energy_now', 'energy_full', 'power_now', 'charge_now', 'charge_full', 'current_now', 'voltage_now']) {
+          const t = await this.text(join(dir, name, k))
+          if (t !== null) f[k] = t
+        }
+        raw[name] = f
+      }
+    } catch {}
+    return summarizePower(raw)
   }
 
   // ---------------------------------------------------------------------------- first boot

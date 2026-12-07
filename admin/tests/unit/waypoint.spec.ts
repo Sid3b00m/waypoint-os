@@ -14,6 +14,8 @@ import {
   summarizeFirstBoot,
   summarizeGpu,
   summarizeLibrary,
+  summarizePower,
+  fmtMinutes,
   summarizeSdr,
   validateRadioSettings,
 } from '../../app/utils/waypoint.js'
@@ -161,4 +163,36 @@ test('radio input validation rejects junk and path tricks', () => {
 test('every hardware preset and DTMF command from the brief exists', () => {
   assert.deepEqual(RADIO_PRESETS.map((p) => p.id).sort(), ['baofeng-aioc', 'baofeng-digirig', 'cm108-generic', 'generic-vox', 'motorola-xpr', 'rpi-gpio', 'signalink'])
   assert.deepEqual(DTMF_COMMANDS.map((c) => c.code), ['*11', '*10', '*0', '*2', '*3', '*99', '*98'])
+})
+
+test('power: no info, wall power only, and odd files never throw', () => {
+  assert.equal(summarizePower(null).available, false)
+  assert.equal(summarizePower({}).available, false)
+  const ac = summarizePower({ AC: { type: 'Mains', online: '1' } })
+  assert.equal(ac.available, true); assert.equal(ac.onBattery, false); assert.match(ac.headline, /No battery|wall power/)
+  assert.doesNotThrow(() => summarizePower({ BAT0: { type: 'Battery', capacity: 'abc', power_now: '' } }))
+})
+
+test('power: discharging battery gives percent, watts, runtime and warning levels', () => {
+  const mk = (cap: string) => ({
+    AC: { type: 'Mains', online: '0' },
+    BAT0: { type: 'Battery', status: 'Discharging', capacity: cap, energy_now: '30000000', energy_full: '60000000', power_now: '15000000' },
+  })
+  const r = summarizePower(mk('50'))
+  const b = r.sources.find((s) => s.name === 'BAT0')!
+  assert.equal(r.onBattery, true); assert.equal(b.percent, 50); assert.equal(b.watts, 15); assert.equal(b.minutesLeft, 120)
+  assert.equal(r.level, 'ok'); assert.match(r.headline, /battery, 50%, about 2 h left/)
+  assert.equal(summarizePower(mk('25')).level, 'warn')
+  assert.equal(summarizePower(mk('8')).level, 'problem')
+})
+
+test('power: charging computes time to full; charge/current units work; percent clamps', () => {
+  const r = summarizePower({
+    AC: { type: 'Mains', online: '1' },
+    BAT0: { type: 'Battery', status: 'Charging', charge_now: '2000000', charge_full: '4000000', current_now: '1000000', voltage_now: '12000000' },
+  })
+  const b = r.sources.find((s) => s.kind === 'battery')!
+  assert.equal(b.percent, 50); assert.equal(b.minutesToFull, 120); assert.equal(b.watts, 12); assert.equal(r.onBattery, false); assert.match(r.headline, /wall power/)
+  assert.equal(summarizePower({ BAT0: { type: 'Battery', capacity: '250' } }).sources[0].percent, 100)
+  assert.equal(fmtMinutes(45), '45 min'); assert.equal(fmtMinutes(90), '1 h 30 min'); assert.equal(fmtMinutes(120), '2 h')
 })
