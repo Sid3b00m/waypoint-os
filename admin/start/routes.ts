@@ -151,6 +151,18 @@ router
     })
   })
   .prefix('/api/radio')
+router
+  .group(() => {
+    documented(router.get('/', [WaypointController, 'backupStatus']), {
+      summary: 'USB backup/restore status and the backups found on the NOMAD-DATA drive',
+      tags: ['backup'],
+    })
+    documented(router.post('/', [WaypointController, 'backupRequest']), {
+      summary: 'Ask the host to back up to, scan, or restore from the NOMAD-DATA USB drive',
+      tags: ['backup'],
+    })
+  })
+  .prefix('/api/backup')
 router.on('/knowledge-base').redirectToPath('/chat?knowledge_base=true') // redirect for legacy knowledge-base links
 
 router.get('/easy-setup', [EasySetupController, 'index'])
@@ -191,6 +203,7 @@ router
     router.on('/apps').redirectToPath('/supply-depot') // superseded by Supply Depot
     router.get('/legal', [SettingsController, 'legal'])
     router.get('/radio', [WaypointController, 'radioPage'])
+    router.get('/backup', [WaypointController, 'backupPage'])
     router.get('/about', [WaypointController, 'aboutPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])

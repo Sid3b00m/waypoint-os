@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for backup/restore requests from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Path]
+PathChanged=/var/lib/nomad/backup/control.json
+# No MakeDirectory=: /var/lib/nomad/backup comes from tmpfiles.d/nomad-radio.conf.
+
+[Install]
+WantedBy=multi-user.target

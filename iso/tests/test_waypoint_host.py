@@ -119,6 +119,113 @@ class RadioCtl(unittest.TestCase):
         unit = open(os.path.join(LIB, "..", "systemd", "system", "nomad-radio-ctl.path")).read()
         self.assertNotIn("MakeDirectory=yes", unit)
 
+class BackupCtl(unittest.TestCase):
+    """nomad-backup with a fake USB mount: archive contents, rotation, restore round-trip, and refusal of bad input."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); t = self.tmp.name
+        self.b = load("nomad_backup", os.path.join(LIB, "nomad-backup"))
+        self.b.MNT = os.path.join(t, "usb"); os.makedirs(self.b.MNT)
+        self.b.STATE_DIR = os.path.join(t, "state"); self.b.LOG = os.path.join(t, "backup.log")
+        self.src = {}
+        for k in self.b.FILES:
+            d = os.path.join(t, "host", k); os.makedirs(d); self.b.FILES[k] = d; self.src[k] = d
+        self.write("radio-etc/config.yaml", "station: {callsign: KF0ABC}\n")
+        self.write("books-inbox/mybook.epub", "book")
+        self.write("kb_uploads/note.txt", "kb")
+        class Usb:
+            def __enter__(s):
+                s.dir = os.path.join(self.b.MNT, self.b.SUBDIR); return s
+            def __exit__(s, *a): pass
+        self.b.Usb = Usb
+        self.b.dump_db = lambda dest: open(dest, "w").write("-- sql\n")
+        self.sql = []
+        real = self.b.subprocess.run
+        def fake_run(cmd, **kw):
+            if cmd[:2] == ["docker", "exec"]:
+                self.sql.append(kw["stdin"].read())
+                class R: returncode = 0; stdout = ""; stderr = ""
+                return R()
+            return real(cmd, **kw)
+        self.b.subprocess.run = fake_run
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, rel, text):
+        p = os.path.join(self.tmp.name, "host", rel); os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "w").write(text)
+
+    def state(self):
+        return json.load(open(os.path.join(self.b.STATE_DIR, "state.json")))
+
+    def test_backup_then_restore_round_trip(self):
+        self.assertEqual(self.b.backup(), 0)
+        st = self.state(); self.assertEqual(st["phase"], "done"); self.assertEqual(len(st["archives"]), 1)
+        name = st["archives"][0]["name"]
+        import tarfile
+        names = tarfile.open(os.path.join(self.b.MNT, self.b.SUBDIR, name)).getnames()
+        for want in ("manifest.json", "database.sql", "radio-etc/config.yaml", "books-inbox/mybook.epub", "kb_uploads/note.txt"):
+            self.assertIn(want, names)
+        os.remove(os.path.join(self.src["radio-etc"], "config.yaml")); os.remove(os.path.join(self.src["kb_uploads"], "note.txt"))
+        self.assertEqual(self.b.restore(name), 0)
+        self.assertTrue(os.path.exists(os.path.join(self.src["radio-etc"], "config.yaml")))
+        self.assertTrue(os.path.exists(os.path.join(self.src["kb_uploads"], "note.txt")))
+        self.assertEqual(self.sql, ["-- sql\n"])
+
+    def test_encrypted_round_trip_and_wrong_password(self):
+        import shutil as _sh
+        if not _sh.which("gpg"):
+            self.skipTest("gpg not installed")
+        pwf = os.path.join(self.b.STATE_DIR, "password"); os.makedirs(self.b.STATE_DIR, exist_ok=True)
+        open(pwf, "w").write("correct horse battery")
+        self.assertEqual(self.b.backup(self.b.take_password()), 0)
+        self.assertFalse(os.path.exists(pwf))  # one-shot file removed
+        name = self.state()["archives"][0]["name"]
+        self.assertTrue(name.endswith(".tar.gz.gpg"))
+        raw = open(os.path.join(self.b.MNT, self.b.SUBDIR, name), "rb").read()
+        self.assertNotIn(b"KF0ABC", raw); self.assertNotEqual(raw[:2], b"\x1f\x8b")
+        os.remove(os.path.join(self.src["radio-etc"], "config.yaml"))
+        self.assertEqual(self.b.run(self.b.restore, name, None), 1)
+        self.assertIn("password-protected", self.state()["error"])
+        self.assertEqual(self.b.run(self.b.restore, name, "wrong password"), 1)
+        self.assertIn("Wrong password", self.state()["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.src["radio-etc"], "config.yaml")))
+        self.assertEqual(self.b.restore(name, "correct horse battery"), 0)
+        self.assertTrue(os.path.exists(os.path.join(self.src["radio-etc"], "config.yaml")))
+        self.assertNotIn("correct horse", open(self.b.LOG).read() + json.dumps(self.state()))
+
+    def test_rotation_keeps_newest(self):
+        d = os.path.join(self.b.MNT, self.b.SUBDIR); os.makedirs(d)
+        for i in range(7):
+            open(os.path.join(d, f"nomad-backup-2026010{i+1}-000000.tar.gz"), "w").write("x")
+        self.b.backup()
+        left = [a["name"] for a in self.b.list_archives(d)]
+        self.assertEqual(len(left), self.b.KEEP)
+
+    def test_bad_names_refused_and_reported(self):
+        for bad in ("../x.tar.gz", "/etc/passwd", "nomad-backup-1.tar.gz", None):
+            self.assertEqual(self.b.run(self.b.restore, bad), 1)
+            self.assertEqual(self.state()["phase"], "error")
+        os.makedirs(self.b.STATE_DIR, exist_ok=True)
+        json.dump({"action": "restore", "archive": "../../etc/shadow"}, open(os.path.join(self.b.STATE_DIR, "control.json"), "w"))
+        self.assertEqual(self.b.apply(), 1)
+
+    def test_malicious_archive_rejected(self):
+        import tarfile, io
+        d = os.path.join(self.b.MNT, self.b.SUBDIR); os.makedirs(d)
+        name = "nomad-backup-20260101-000000.tar.gz"
+        with tarfile.open(os.path.join(d, name), "w:gz") as t:
+            ti = tarfile.TarInfo("../evil"); ti.size = 1; t.addfile(ti, io.BytesIO(b"x"))
+        self.assertEqual(self.b.run(self.b.restore, name), 1)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "evil")))
+        self.assertIn("Unsafe", self.state()["error"])
+
+    def test_no_usb_message(self):
+        self.b.Usb = type("U", (), {"__enter__": lambda s: (_ for _ in ()).throw(RuntimeError("No USB drive")), "__exit__": lambda s, *a: None})
+        self.assertEqual(self.b.run(self.b.backup), 1)
+        self.assertIn("No USB", self.state()["error"])
+
+
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

@@ -1,0 +1,7 @@
+[Unit]
+Description=Run the backup/restore request from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-backup apply
