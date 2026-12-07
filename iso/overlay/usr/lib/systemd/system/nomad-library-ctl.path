@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for survival library tier requests from the Command Center
+ConditionKernelCommandLine=!boot=casper
+
+[Path]
+PathChanged=/var/lib/nomad/library/control.json
+
+[Install]
+WantedBy=multi-user.target

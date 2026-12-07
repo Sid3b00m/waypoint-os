@@ -18,6 +18,7 @@ WAYPOINT_ADMIN_MOUNTS = [
     "/etc/nomad/dashboard:/host/nomad-dashboard:ro  # Waypoint: Books admin password (Command Center only, not :8099)",
     "/etc/radio-ai-gateway:/host/radio-etc  # Waypoint Radio page writes config.yaml here",
     "/var/lib/nomad/radio:/host/radio-state  # Waypoint Radio page: control.json (enable flag) in, state.json out",
+    "/var/lib/nomad/library:/host/library-state  # Waypoint Library page: control.json (tier request) in, state.json out",
 ]
 out, svc = [], None
 for line in open(src):
