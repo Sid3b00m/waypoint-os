@@ -10,8 +10,11 @@ back in /var/lib/nomad/backup/state.json.
 Archive = one tar.gz in <USB>/waypoint-backups/ holding: radio config, Books password file,
 user-added books + upload inbox, knowledge-base uploads, a MySQL dump of the Command Center
 database, and manifest.json. The downloadable survival library, maps, Wikipedia and AI models
-are NOT included (they re-download or re-import). The archive is NOT encrypted (it contains the
-Books password and radio settings): keep the drive safe.
+are NOT included (they re-download or re-import). Optional password: the archive is then encrypted
+with GnuPG (AES-256, symmetric) and named *.tar.gz.gpg. The password is read from STATE_DIR/password
+(0600, deleted after the run), passed to gpg on a pipe (never argv), and never logged or put in
+state.json. No password = plain .tar.gz (contains the Books password and radio settings: keep the
+drive safe). A lost password cannot be recovered.
 
   nomad-backup apply     act on control.json (path unit)
   nomad-backup backup    write a new archive to the USB drive
@@ -26,7 +29,8 @@ LABEL = os.environ.get("NOMAD_USB_LABEL", "NOMAD-DATA")
 MNT = os.environ.get("NOMAD_BACKUP_MNT", "/media/nomad-backup")
 SUBDIR = "waypoint-backups"
 LOG = os.environ.get("NOMAD_BACKUP_LOG", "/var/log/nomad/backup.log")
-NAME_RE = re.compile(r"^nomad-backup-[0-9]{8}-[0-9]{6}\.tar\.gz$")
+NAME_RE = re.compile(r"^nomad-backup-[0-9]{8}-[0-9]{6}\.tar\.gz(\.gpg)?$")
+PW_FILE = "password"  # in STATE_DIR, mode 0600, written by the dashboard before control.json; deleted after every run
 KEEP = 5  # newest archives kept on the drive
 # archive-relative name -> host path
 FILES = {
@@ -133,7 +137,41 @@ def dump_db(dest):
         f.write(r.stdout)
 
 
-def backup():
+def take_password():
+    """Read and always delete the one-shot password file. Returns str or None."""
+    p = os.path.join(STATE_DIR, PW_FILE)
+    try:
+        with open(p) as f:
+            pw = f.read().rstrip("\n")
+    except OSError:
+        return None
+    finally:
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+    return pw or None
+
+
+def gpg(mode, src, dst, pw):
+    r_fd, w_fd = os.pipe()
+    os.write(w_fd, (pw + "\n").encode())
+    os.close(w_fd)
+    cmd = ["gpg", "--batch", "--yes", "--quiet", "--no-tty", "--pinentry-mode", "loopback", "--passphrase-fd", str(r_fd),
+           "--homedir", tempfile.mkdtemp(prefix="nomad-gpg-"), "-o", dst]
+    cmd += ["--symmetric", "--cipher-algo", "AES256", "--s2k-mode", "3", "--s2k-count", "65011712", "--s2k-digest-algo", "SHA512"] if mode == "enc" else ["--decrypt"]
+    try:
+        r = subprocess.run(cmd + [src], pass_fds=(r_fd,), capture_output=True, text=True)
+    finally:
+        os.close(r_fd)
+        shutil.rmtree(cmd[cmd.index("--homedir") + 1], ignore_errors=True)
+    if r.returncode:
+        if os.path.exists(dst):
+            os.unlink(dst)
+        raise RuntimeError("Wrong password, or the backup file is damaged." if mode == "dec" else "Could not encrypt the backup.")
+
+
+def backup(pw=None):
     write_state(phase="running", action="backup", error=None, detail="Writing backup to USB...")
     with Usb() as usb, tempfile.TemporaryDirectory() as tmp:
         os.makedirs(usb.dir, exist_ok=True)
@@ -149,12 +187,18 @@ def backup():
         with open(mf, "w") as f:
             json.dump(manifest, f, indent=1)
         name = time.strftime("nomad-backup-%Y%m%d-%H%M%S.tar.gz")
-        part = os.path.join(usb.dir, name + ".part")
-        with tarfile.open(part, "w:gz") as t:
+        plain = os.path.join(tmp, name)
+        with tarfile.open(plain, "w:gz") as t:
             t.add(mf, "manifest.json")
             t.add(dump, "database.sql")
             for k, v in present.items():
                 t.add(v, k)
+        part = os.path.join(usb.dir, name + ".part")
+        if pw:
+            name += ".gpg"
+            gpg("enc", plain, part, pw)
+        else:
+            shutil.copyfile(plain, part)
         os.replace(part, os.path.join(usb.dir, name))
         for old in list_archives(usb.dir)[KEEP:]:
             os.unlink(os.path.join(usb.dir, old["name"]))
@@ -174,14 +218,20 @@ def safe_members(t):
         yield m
 
 
-def restore(name):
+def restore(name, pw=None):
     if not valid_name(name):
         raise RuntimeError("Invalid archive name.")
+    if name.endswith(".gpg") and not pw:
+        raise RuntimeError("This backup is password-protected. Enter its password.")
     write_state(phase="running", action="restore", error=None, detail=f"Restoring {name}...")
     with Usb() as usb, tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(usb.dir, name)
         if not os.path.isfile(path):
             raise RuntimeError("That backup is not on the USB drive.")
+        if name.endswith(".gpg"):
+            dec = os.path.join(tmp, "dec.tar.gz")
+            gpg("dec", path, dec, pw)
+            path = dec
         with tarfile.open(path, "r:gz") as t:
             members = list(safe_members(t))
             t.extractall(tmp, members=members, filter="data")
@@ -227,10 +277,11 @@ def run(fn, *a):
 def apply():
     ctl = read_json(os.path.join(STATE_DIR, "control.json"), {}) or {}
     action = ctl.get("action")  # only these two fields are trusted
+    pw = take_password() if action in ("backup", "restore") else None
     if action == "backup":
-        return run(backup)
+        return run(backup, pw)
     if action == "restore":
-        return run(restore, ctl.get("archive"))
+        return run(restore, ctl.get("archive"), pw)
     if action == "scan":
         return run(scan)
     return 0
@@ -241,9 +292,9 @@ if __name__ == "__main__":
     if cmd == "apply":
         sys.exit(apply())
     if cmd == "backup":
-        sys.exit(run(backup))
+        sys.exit(run(backup, take_password()))
     if cmd == "restore" and len(sys.argv) > 2:
-        sys.exit(run(restore, sys.argv[2]))
+        sys.exit(run(restore, sys.argv[2], take_password()))
     if cmd == "scan":
         sys.exit(run(scan))
     print(__doc__)

@@ -172,6 +172,28 @@ class BackupCtl(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.src["kb_uploads"], "note.txt")))
         self.assertEqual(self.sql, ["-- sql\n"])
 
+    def test_encrypted_round_trip_and_wrong_password(self):
+        import shutil as _sh
+        if not _sh.which("gpg"):
+            self.skipTest("gpg not installed")
+        pwf = os.path.join(self.b.STATE_DIR, "password"); os.makedirs(self.b.STATE_DIR, exist_ok=True)
+        open(pwf, "w").write("correct horse battery")
+        self.assertEqual(self.b.backup(self.b.take_password()), 0)
+        self.assertFalse(os.path.exists(pwf))  # one-shot file removed
+        name = self.state()["archives"][0]["name"]
+        self.assertTrue(name.endswith(".tar.gz.gpg"))
+        raw = open(os.path.join(self.b.MNT, self.b.SUBDIR, name), "rb").read()
+        self.assertNotIn(b"KF0ABC", raw); self.assertNotEqual(raw[:2], b"\x1f\x8b")
+        os.remove(os.path.join(self.src["radio-etc"], "config.yaml"))
+        self.assertEqual(self.b.run(self.b.restore, name, None), 1)
+        self.assertIn("password-protected", self.state()["error"])
+        self.assertEqual(self.b.run(self.b.restore, name, "wrong password"), 1)
+        self.assertIn("Wrong password", self.state()["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.src["radio-etc"], "config.yaml")))
+        self.assertEqual(self.b.restore(name, "correct horse battery"), 0)
+        self.assertTrue(os.path.exists(os.path.join(self.src["radio-etc"], "config.yaml")))
+        self.assertNotIn("correct horse", open(self.b.LOG).read() + json.dumps(self.state()))
+
     def test_rotation_keeps_newest(self):
         d = os.path.join(self.b.MNT, self.b.SUBDIR); os.makedirs(d)
         for i in range(7):

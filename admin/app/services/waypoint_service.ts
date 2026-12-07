@@ -1,7 +1,7 @@
 import Service from '#models/service'
 import logger from '@adonisjs/core/services/logger'
 import Docker from 'dockerode'
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'fs/promises'
+import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'fs/promises'
 import { dirname, join, resolve } from 'path'
 import { SERVICE_NAMES } from '../../constants/service_names.js'
 import { BOOKS_INBOX_STORAGE_PATH, LIBRARY_PACKS_STORAGE_PATH } from '../utils/fs.js'
@@ -256,7 +256,7 @@ export class WaypointService {
     }
   }
 
-  async requestBackup(input: { action?: unknown; archive?: unknown }) {
+  async requestBackup(input: { action?: unknown; archive?: unknown; password?: unknown }) {
     if (!(await this.exists(this.p('backup-state')))) {
       return { ok: false, message: 'Backup is only available on a Waypoint OS install.' }
     }
@@ -267,11 +267,14 @@ export class WaypointService {
     try {
       // mark running first so the page shows progress immediately and a second click is refused
       await this.writeAtomic(this.p('backup-state', 'state.json'), JSON.stringify({ ...(cur || {}), phase: 'running', action: v.control.action, error: null, detail: 'Waiting for the host...' }), 0o644)
+      // password goes in its own 0600 file (never in control.json/state.json); the host deletes it after use
+      if (v.password) await this.writeAtomic(this.p('backup-state', 'password'), v.password, 0o600)
       await this.writeAtomic(
         this.p('backup-state', 'control.json'),
         JSON.stringify({ ...v.control, requested_at: new Date().toISOString(), by: 'command-center' }, null, 1)
       )
     } catch (err: any) {
+      await unlink(this.p('backup-state', 'password')).catch(() => {})
       return { ok: false, message: `Could not write the backup request (${err?.code || err?.message || err}).` }
     }
     return { ok: true, message: v.control.action === 'restore' ? 'Restoring from USB...' : v.control.action === 'scan' ? 'Looking for backups on the USB drive...' : 'Backing up to USB...' }

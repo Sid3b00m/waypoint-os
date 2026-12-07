@@ -474,19 +474,25 @@ export function renderRadioConfigYaml(s: RadioSettings): string {
 }
 
 // ------------------------------------------------------------------------------------- backup
-export const BACKUP_NAME_RE = /^nomad-backup-\d{8}-\d{6}\.tar\.gz$/
+export const BACKUP_NAME_RE = /^nomad-backup-\d{8}-\d{6}\.tar\.gz(\.gpg)?$/
 export type BackupAction = 'backup' | 'restore' | 'scan'
 
 /** Validate a backup request from the browser before it is handed to the host (which re-validates). */
-export function validateBackupRequest(input: { action?: unknown; archive?: unknown }):
-  | { ok: true; control: { action: BackupAction; archive?: string } }
+export function validateBackupRequest(input: { action?: unknown; archive?: unknown; password?: unknown }):
+  | { ok: true; control: { action: BackupAction; archive?: string }; password?: string }
   | { ok: false; message: string } {
-  if (input.action === 'backup' || input.action === 'scan') return { ok: true, control: { action: input.action } }
+  const pw = typeof input.password === 'string' && input.password.length > 0 ? input.password : undefined
+  if (pw && (pw.length < 8 || pw.length > 256 || /[\r\n\0]/.test(pw))) {
+    return { ok: false, message: 'Use a password of 8 to 256 characters on one line.' }
+  }
+  if (input.action === 'backup') return { ok: true, control: { action: 'backup' }, ...(pw ? { password: pw } : {}) }
+  if (input.action === 'scan') return { ok: true, control: { action: 'scan' } }
   if (input.action === 'restore') {
     if (typeof input.archive !== 'string' || !BACKUP_NAME_RE.test(input.archive)) {
       return { ok: false, message: 'Pick one of the backups listed from the USB drive.' }
     }
-    return { ok: true, control: { action: 'restore', archive: input.archive } }
+    if (input.archive.endsWith('.gpg') && !pw) return { ok: false, message: 'This backup is password-protected. Enter its password.' }
+    return { ok: true, control: { action: 'restore', archive: input.archive }, ...(input.archive.endsWith('.gpg') && pw ? { password: pw } : {}) }
   }
   return { ok: false, message: 'Unknown backup action.' }
 }

@@ -174,3 +174,14 @@ test('backup: only whitelisted actions and plain archive names reach the host', 
   }
   assert.equal(validateBackupRequest({ action: 'rm -rf' }).ok, false)
 })
+
+test('backup: optional password is validated and only travels with backup/protected restore', () => {
+  const r: any = validateBackupRequest({ action: 'backup', password: 'longenough1' })
+  assert.equal(r.ok, true); assert.equal(r.password, 'longenough1'); assert.equal('password' in r.control, false)
+  assert.equal((validateBackupRequest({ action: 'backup' }) as any).password, undefined)
+  for (const password of ['short', 'a\nb12345678', 'x'.repeat(257)]) assert.equal(validateBackupRequest({ action: 'backup', password }).ok, false)
+  const enc = 'nomad-backup-20261207-181500.tar.gz.gpg'
+  assert.equal(validateBackupRequest({ action: 'restore', archive: enc }).ok, false)
+  assert.equal((validateBackupRequest({ action: 'restore', archive: enc, password: 'longenough1' }) as any).password, 'longenough1')
+  assert.equal((validateBackupRequest({ action: 'scan', password: 'longenough1' }) as any).password, undefined)
+})

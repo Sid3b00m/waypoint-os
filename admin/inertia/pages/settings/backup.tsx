@@ -21,6 +21,8 @@ export default function BackupPage({ backup }: { backup: Status }) {
   const [st, setSt] = useState<Status>(backup)
   const [msg, setMsg] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
+  const [pw, setPw] = useState('')
+  const [rpw, setRpw] = useState('')
   const running = st.phase === 'running'
 
   useEffect(() => {
@@ -33,13 +35,15 @@ export default function BackupPage({ backup }: { backup: Status }) {
     return () => clearInterval(t)
   }, [running])
 
-  async function send(action: 'backup' | 'scan' | 'restore', archive?: string) {
+  async function send(action: 'backup' | 'scan' | 'restore', archive?: string, password?: string) {
     setMsg(null)
     setConfirm(null)
     try {
-      const r = await axios.post('/api/backup', { action, archive })
+      const r = await axios.post('/api/backup', { action, archive, password })
       setMsg(r.data.message)
       setSt((s) => ({ ...s, phase: 'running', action, error: null }))
+      setPw('')
+      setRpw('')
     } catch (e: any) {
       setMsg(e?.response?.data?.message || 'Request failed.')
     }
@@ -57,15 +61,21 @@ export default function BackupPage({ backup }: { backup: Status }) {
             Wikipedia and AI models (these download again).
           </p>
           <p className="text-sm mb-6 rounded border border-border-default p-3">
-            The backup file is <b>not encrypted</b> and contains the Books password and radio settings. Keep the drive somewhere safe.
+            Without a password the backup file is <b>not encrypted</b> and contains the Books password and radio settings: keep the drive safe.
+            With a password it is encrypted (AES-256). <b>A forgotten password cannot be recovered.</b>
           </p>
 
           {!st.hostControl ? (
             <p className="text-text-muted">Backup is only available on a Waypoint OS install.</p>
           ) : (
             <>
+              <label className="block mb-3 text-sm">
+                <span className="block font-semibold mb-1">Password (optional, 8+ characters)</span>
+                <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)}
+                  className="w-full max-w-sm rounded border border-border-default bg-surface-primary px-2 py-1.5" />
+              </label>
               <div className="flex flex-wrap gap-3 mb-4">
-                <StyledButton variant="primary" disabled={running} onClick={() => send('backup')}>
+                <StyledButton variant="primary" disabled={running || (pw.length > 0 && pw.length < 8)} onClick={() => send('backup', undefined, pw)}>
                   Back up to USB
                 </StyledButton>
                 <StyledButton variant="ghost" disabled={running} onClick={() => send('scan')}>
@@ -89,13 +99,17 @@ export default function BackupPage({ backup }: { backup: Status }) {
                       <div className="min-w-0">
                         <div className="font-medium break-all">{a.time}</div>
                         <div className="text-xs text-text-muted break-all">
-                          {a.name} &middot; {mb(a.bytes)}
+                          {a.name.endsWith('.gpg') ? '🔒 password-protected · ' : ''}{a.name} &middot; {mb(a.bytes)}
                         </div>
                       </div>
                       {confirm === a.name ? (
                         <div className="flex gap-2 items-center text-sm">
                           <span>Replace current data?</span>
-                          <StyledButton variant="primary" disabled={running} onClick={() => send('restore', a.name)}>
+                          {a.name.endsWith('.gpg') && (
+                            <input type="password" aria-label="Backup password" placeholder="Backup password" value={rpw} onChange={(e) => setRpw(e.target.value)}
+                              className="rounded border border-border-default bg-surface-primary px-2 py-1" />
+                          )}
+                          <StyledButton variant="primary" disabled={running || (a.name.endsWith('.gpg') && !rpw)} onClick={() => send('restore', a.name, rpw)}>
                             Yes, restore
                           </StyledButton>
                           <StyledButton variant="ghost" onClick={() => setConfirm(null)}>
