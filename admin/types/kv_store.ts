@@ -18,6 +18,9 @@ export const KV_STORE_SCHEMA = {
   // before they are injected and cited (#1341). Unset means OFF: the check costs
   // a model call per turn and only pays off on ~8B-class models.
   'rag.relevanceCheck':         'boolean',
+  // Opt-in: also feed the library's PDFs/EPUBs/TXTs into the AI knowledge base so the assistant can cite
+  // them. Heavy (embeds gigabytes), so unset means OFF. Keyword search works regardless.
+  'library.aiIndex':            'boolean',
   'system.updateAvailable':     'boolean',
   'system.latestVersion':       'string',
   'system.earlyAccess':         'boolean',

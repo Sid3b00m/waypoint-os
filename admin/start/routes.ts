@@ -15,6 +15,7 @@ import DownloadsController from '#controllers/downloads_controller'
 import EasySetupController from '#controllers/easy_setup_controller'
 import HomeController from '#controllers/home_controller'
 import LibraryController from '#controllers/library_controller'
+import LibrarySearchController from '#controllers/library_search_controller'
 import WaypointController from '#controllers/waypoint_controller'
 import MapsController from '#controllers/maps_controller'
 import NomadMdController from '#controllers/nomad_md_controller'
@@ -108,6 +109,22 @@ router
   .group(() => {
     documented(router.get('/status', [LibraryController, 'getStatus']), {
       summary: 'Library status: Books app install state, pending inbox files, bundled content packs',
+      tags: ['library'],
+    })
+    documented(router.get('/search', [LibrarySearchController, 'search']), {
+      summary: 'Offline keyword search inside the text of the library books (query: q)',
+      tags: ['library'],
+    })
+    documented(router.get('/search/status', [LibrarySearchController, 'status']), {
+      summary: 'Library search index status and whether AI indexing is on',
+      tags: ['library'],
+    })
+    documented(router.post('/search/reindex', [LibrarySearchController, 'reindex']), {
+      summary: 'Build or refresh the library search index in the background',
+      tags: ['library'],
+    })
+    documented(router.post('/search/ai', [LibrarySearchController, 'ai']), {
+      summary: 'Opt in or out of also embedding the library into the AI knowledge base',
       tags: ['library'],
     })
     documented(router.post('/upload', [LibraryController, 'upload']), {
