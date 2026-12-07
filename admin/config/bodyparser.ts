@@ -41,7 +41,7 @@ const bodyParserConfig = defineConfig({
      */
     autoProcess: true,
     convertEmptyStringsToNull: true,
-    processManually: ['/api/zim/upload', '/api/library/upload'],
+    processManually: ['/api/zim/upload', '/api/library/upload', '/api/maps/upload'],
 
     /**
      * Maximum limit of data to parse including all files

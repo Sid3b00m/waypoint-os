@@ -298,6 +298,10 @@ router
       summary: 'Delete a map marker',
       tags: ['maps'],
     })
+    documented(router.post('/upload', [MapsController, 'upload']), {
+      summary: 'Upload your own .pmtiles offline map file(s) (checked for a valid PMTiles v3 header)',
+      tags: ['maps'],
+    })
     documented(router.delete('/:filename', [MapsController, 'delete']), {
       summary: 'Delete a map file',
       tags: ['maps'],
