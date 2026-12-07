@@ -62,7 +62,10 @@ function formatBytes(n: number) {
 }
 
 type Hit = { title: string; author: string | null; file: string; page: number | null; snippet: string }
-type SearchStatus = { books: number; chunks: number; running: boolean; total: number; done: number; ai: boolean }
+type SearchStatus = {
+  books: number; chunks: number; running: boolean; total: number; done: number
+  aiEnabled: boolean; aiBooks: number; ai: { running: boolean; total: number; done: number; error: string | null }
+}
 
 /** Splits a snippet on the [[match]] markers so matches are bold without injecting HTML. */
 function Snippet({ text }: { text: string }) {
@@ -150,10 +153,18 @@ function LibrarySearch() {
         </ul>
       )}
       <label className="flex items-start gap-2 mt-4 text-sm border-t border-border-default pt-3">
-        <input type="checkbox" className="mt-1" checked={!!st?.ai} onChange={(e) => toggleAi(e.target.checked)} data-testid="library-ai-index" />
+        <input type="checkbox" className="mt-1" checked={!!st?.aiEnabled} onChange={(e) => toggleAi(e.target.checked)} data-testid="library-ai-index" />
         <span>
-          <b>Also let the AI Assistant use these books</b> (off by default). It reads the books into the AI knowledge base so the assistant can answer from
-          them and name the book. This is slow and uses a lot of disk on a full library, and needs the AI Assistant installed.
+          <b>Let the AI Assistant answer from these books</b> (off by default). The books are read into their own
+          AI library in the background, and chat then searches them along with the rest of the knowledge base and names
+          the book and page. Slow and disk-heavy on a full library; needs the AI Assistant installed.
+          {st?.aiEnabled && (
+            <span className="block text-text-muted mt-1" data-testid="library-ai-status">
+              {st.ai.running ? `Preparing books ${st.ai.done}/${st.ai.total}… ` : ''}
+              {st.aiBooks} book(s) ready for the AI.
+              {st.ai.error ? <span className="block text-red-600">{st.ai.error}</span> : null}
+            </span>
+          )}
         </span>
       </label>
     </div>

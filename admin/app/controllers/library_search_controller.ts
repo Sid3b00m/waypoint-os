@@ -1,16 +1,15 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { inject } from '@adonisjs/core'
 import KVStore from '#models/kv_store'
-import logger from '@adonisjs/core/services/logger'
-import { join } from 'node:path'
 import { LibrarySearchService } from '#services/library_search_service'
-import { EmbedFileJob } from '#jobs/embed_file_job'
-import { BOOKS_STORAGE_PATH } from '../utils/fs.js'
+import { LibraryRagService } from '#services/library_rag_service'
+import { RagService } from '#services/rag_service'
 import { validateAiIndexRequest } from '../utils/library_search.js'
 
-const AI_COLLECTION = 'Survival Library'
-
+@inject()
 export default class LibrarySearchController {
   private svc = new LibrarySearchService()
+  constructor(private ragService: RagService) {}
 
   async search({ request, response }: HttpContext) {
     const q = String(request.input('q', '')).slice(0, 200)
@@ -22,7 +21,12 @@ export default class LibrarySearchController {
   }
 
   async status() {
-    return { ...(await this.svc.status()), ai: (await KVStore.getValue('library.aiIndex')) === true }
+    const rag = new LibraryRagService(this.ragService)
+    return {
+      ...(await this.svc.status()),
+      ...(await rag.status()),
+      aiEnabled: (await KVStore.getValue('library.aiIndex')) === true,
+    }
   }
 
   async reindex({ response }: HttpContext) {
@@ -30,34 +34,31 @@ export default class LibrarySearchController {
     return response.status(202).send({ started, message: started ? 'Indexing started.' : 'Indexing is already running.' })
   }
 
-  /** Opt-in: also embed the library into the AI knowledge base. Turning it on queues every book; off stops adding new ones. */
+  /**
+   * Opt-in library RAG. On: the chat assistant also searches the books (with title and page) and the
+   * books are embedded in the background into their own collection. Off: chat ignores the books at
+   * once and any embedding run stops; already-embedded books are kept so turning it on again is quick.
+   */
   async ai({ request, response }: HttpContext) {
     const v = validateAiIndexRequest(request.body())
     if (!v.ok) return response.status(422).send(v)
     await KVStore.setValue('library.aiIndex', v.enabled)
-    let queued = 0
+    const rag = new LibraryRagService(this.ragService)
     if (v.enabled) {
-      for (const b of await this.svc.listBooks()) {
-        try {
-          const r = await EmbedFileJob.dispatch({
-            filePath: join(process.cwd(), BOOKS_STORAGE_PATH, b.rel),
-            fileName: b.rel.split('/').pop() || b.rel,
-            fileSize: b.size,
-            collection: AI_COLLECTION,
-          })
-          if (r.created) queued++
-        } catch (e) {
-          logger.warn(`[LibrarySearch] could not queue ${b.rel}: ${(e as Error).message}`)
-        }
-      }
+      const started = rag.start()
+      return response.send({
+        ok: true,
+        enabled: true,
+        message: started
+          ? 'Library AI is on. The books are being prepared in the background (this can take hours). Chat will use them as they are ready.'
+          : 'Library AI is on. Preparing the books is already running.',
+      })
     }
+    rag.stop()
     return response.send({
       ok: true,
-      enabled: v.enabled,
-      queued,
-      message: v.enabled
-        ? `AI search is on. ${queued} book(s) queued; this can take hours and needs the AI Assistant installed.`
-        : 'AI search is off. Books already added to the AI knowledge base stay until you remove the "Survival Library" collection there.',
+      enabled: false,
+      message: 'Library AI is off. Chat no longer uses the books. Books already prepared are kept for when you turn it on again.',
     })
   }
 }

@@ -57,3 +57,11 @@ export function sanitizeCollectionName(raw: string | null | undefined): string |
   if (trimmed === KB_EVAL_COLLECTION) return null
   return trimmed.slice(0, KB_COLLECTION_NAME_MAX_LENGTH)
 }
+
+/**
+ * Reserved collection tag for the opt-in library RAG: the text of the books in the Calibre
+ * library, embedded with title/author/page. Chat retrieval searches it together with the rest of
+ * the knowledge base, but only while the owner has turned library AI on; it is hidden from the
+ * Knowledge Base file list because its sources are library book paths, not uploads.
+ */
+export const LIBRARY_RAG_COLLECTION = 'library-books'

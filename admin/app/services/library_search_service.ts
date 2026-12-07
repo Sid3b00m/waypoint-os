@@ -33,7 +33,7 @@ export class LibrarySearchService {
     return resolve(join(process.cwd(), 'storage', 'library-search', 'index.sqlite'))
   }
 
-  private async open() {
+  async open() {
     const { DatabaseSync } = await import('node:sqlite')
     await mkdir(resolve(join(process.cwd(), 'storage', 'library-search')), { recursive: true })
     const db = new DatabaseSync(this.dbPath())
@@ -159,7 +159,7 @@ export class LibrarySearchService {
     db.prepare('DELETE FROM docs WHERE id = ?').run(id)
   }
 
-  private async extract(abs: string): Promise<{ page: number | null; text: string }[]> {
+  async extract(abs: string): Promise<{ page: number | null; text: string }[]> {
     const ext = searchExtension(abs)
     if (ext === 'txt') return [{ page: null, text: await readFile(abs, 'utf-8') }]
     if (ext === 'pdf') {

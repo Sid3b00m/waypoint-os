@@ -65,8 +65,9 @@ export function buildContextBlock(docs: BudgetableChunk[]): string {
       const title =
         doc.metadata?.archive_title || doc.metadata?.full_title || doc.metadata?.article_title
       const date = doc.metadata?.archive_date
+      const page = typeof doc.metadata?.page === 'number' ? `, page ${doc.metadata.page}` : ''
       const label = title
-        ? `[Context ${idx + 1} — ${title}${date ? ` (${date})` : ''}]`
+        ? `[Context ${idx + 1} — ${title}${page}${date ? ` (${date})` : ''}]`
         : `[Context ${idx + 1}]`
       return `${label}\n${doc.text}`
     })

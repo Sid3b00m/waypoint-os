@@ -50,3 +50,13 @@ export function validateAiIndexRequest(input: { enabled?: unknown }): { ok: true
   if (typeof input?.enabled !== 'boolean') return { ok: false, message: 'Turn the option on or off.' }
   return { ok: true, enabled: input.enabled }
 }
+
+/** Calibre-style "Title" + "Author" shown as one citation label, e.g. "Survival Manual — US Army". */
+export function bookLabel(title: string, author: string | null): string {
+  return author ? `${title} — ${author}` : title
+}
+
+/** Source key stored on library points; kept apart from uploaded-file paths. */
+export function librarySource(relPath: string): string {
+  return `library:${relPath}`
+}
