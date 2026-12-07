@@ -17,6 +17,7 @@ WAYPOINT_ADMIN_MOUNTS = [
     "/opt/project-nomad/collections:/host/collections:ro  # Waypoint: survival library spec",
     "/etc/nomad/dashboard:/host/nomad-dashboard:ro  # Waypoint: Books admin password (Command Center only, not :8099)",
     "/etc/radio-ai-gateway:/host/radio-etc  # Waypoint Radio page writes config.yaml here",
+    "/sys/class/power_supply:/host/power:ro  # Waypoint Power page: battery / AC status (read-only)",
     "/var/lib/nomad/radio:/host/radio-state  # Waypoint Radio page: control.json (enable flag) in, state.json out",
 ]
 out, svc = [], None

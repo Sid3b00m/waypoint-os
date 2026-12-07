@@ -38,6 +38,14 @@ export default class WaypointController {
     return inertia.render('settings/about', { waypoint: await this.svc.overview() })
   }
 
+  async powerPage({ inertia }: HttpContext) {
+    return inertia.render('settings/power', { power: await this.svc.power() })
+  }
+
+  async powerStatus({}: HttpContext) {
+    return this.svc.power()
+  }
+
   async radioStatus({}: HttpContext) {
     const { settings, saved } = await this.svc.radioSettings()
     return { settings, saved, status: await this.svc.radioStatus(), yaml: this.svc.radioYamlPreview(settings) }

@@ -472,3 +472,94 @@ export function renderRadioConfigYaml(s: RadioSettings): string {
     `# ${RADIO_PROFILES[s.profile].label}: AI is OFF at start; the control operator turns it on with PIN + *11.\n`
   return header + stringify(cfg)
 }
+
+// ---------------------------------------------------------------------------------- power
+export type PowerSource = {
+  name: string
+  kind: 'battery' | 'mains' | 'other'
+  online: boolean | null
+  percent: number | null
+  status: string | null
+  watts: number | null
+  minutesLeft: number | null
+  minutesToFull: number | null
+}
+export type PowerSummary = { available: boolean; sources: PowerSource[]; onBattery: boolean; level: 'ok' | 'warn' | 'problem' | 'info'; headline: string }
+
+const sysNum = (v: unknown): number | null => {
+  const n = Number(String(v ?? '').trim())
+  return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null
+}
+
+/** Turn raw /sys/class/power_supply/<name>/* files (name -> {file: text}) into a plain summary. Missing or odd files never throw. */
+export function summarizePower(raw: Record<string, Record<string, string>> | null | undefined): PowerSummary {
+  const sources: PowerSource[] = []
+  for (const [name, f] of Object.entries(raw || {})) {
+    const type = String(f.type || '').trim().toLowerCase()
+    const kind: PowerSource['kind'] = type === 'battery' ? 'battery' : type === 'mains' || type === 'usb' ? 'mains' : 'other'
+    const status = String(f.status || '').trim() || null
+    let percent = sysNum(f.capacity)
+    const energyNow = sysNum(f.energy_now), energyFull = sysNum(f.energy_full)
+    const chargeNow = sysNum(f.charge_now), chargeFull = sysNum(f.charge_full)
+    const powerNow = sysNum(f.power_now), currentNow = sysNum(f.current_now), voltage = sysNum(f.voltage_now)
+    if (percent === null && energyNow !== null && energyFull) percent = Math.round((energyNow / energyFull) * 100)
+    if (percent === null && chargeNow !== null && chargeFull) percent = Math.round((chargeNow / chargeFull) * 100)
+    if (percent !== null) percent = Math.max(0, Math.min(100, percent))
+    // sysfs: energy in microwatt-hours, power in microwatts; charge in microamp-hours, current in microamps, voltage in microvolts
+    let watts: number | null = null
+    let hoursLeft: number | null = null
+    let hoursToFull: number | null = null
+    if (powerNow !== null && powerNow > 0) {
+      watts = powerNow / 1e6
+      if (energyNow !== null) hoursLeft = energyNow / powerNow
+      if (energyNow !== null && energyFull !== null) hoursToFull = Math.max(0, energyFull - energyNow) / powerNow
+    } else if (currentNow !== null && currentNow > 0) {
+      if (voltage !== null) watts = (currentNow * voltage) / 1e12
+      if (chargeNow !== null) hoursLeft = chargeNow / currentNow
+      if (chargeNow !== null && chargeFull !== null) hoursToFull = Math.max(0, chargeFull - chargeNow) / currentNow
+    }
+    const discharging = status?.toLowerCase() === 'discharging'
+    const charging = status?.toLowerCase() === 'charging'
+    const cap = (h: number | null) => (h !== null && Number.isFinite(h) && h > 0 && h < 100 ? Math.round(h * 60) : null)
+    sources.push({
+      name,
+      kind,
+      online: kind === 'mains' ? f.online?.trim() === '1' : null,
+      percent: kind === 'battery' ? percent : null,
+      status,
+      watts: watts !== null ? Math.round(watts * 10) / 10 : null,
+      minutesLeft: kind === 'battery' && discharging ? cap(hoursLeft) : null,
+      minutesToFull: kind === 'battery' && charging ? cap(hoursToFull) : null,
+    })
+  }
+  const batteries = sources.filter((s) => s.kind === 'battery')
+  if (sources.length === 0) {
+    return { available: false, sources, onBattery: false, level: 'info', headline: 'No battery or power-supply information on this device.' }
+  }
+  const mainsOnline = sources.some((s) => s.kind === 'mains' && s.online)
+  const dischargingNow = batteries.some((s) => s.status?.toLowerCase() === 'discharging')
+  const onBattery = dischargingNow && !mainsOnline
+  const lowest = batteries.reduce<number | null>((m, b) => (b.percent === null ? m : m === null ? b.percent : Math.min(m, b.percent)), null)
+  let level: PowerSummary['level'] = 'ok'
+  let headline = mainsOnline ? 'Running on wall power.' : 'Power source unknown.'
+  if (batteries.length === 0) {
+    level = 'info'
+    headline = mainsOnline ? 'Running on wall power (no battery detected).' : 'No battery detected.'
+  } else if (onBattery) {
+    const mins = batteries.map((b) => b.minutesLeft).filter((m): m is number => m !== null)
+    const left = mins.length ? Math.min(...mins) : null
+    headline = `Running on battery${lowest !== null ? `, ${lowest}%` : ''}${left !== null ? `, about ${fmtMinutes(left)} left` : ''}.`
+    level = lowest !== null && lowest <= 10 ? 'problem' : lowest !== null && lowest <= 30 ? 'warn' : 'ok'
+  } else if (lowest !== null && lowest <= 10 && !mainsOnline) {
+    level = 'problem'
+    headline = `Battery low (${lowest}%).`
+  }
+  return { available: true, sources, onBattery, level, headline }
+}
+
+export function fmtMinutes(m: number): string {
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  return r ? `${h} h ${r} min` : `${h} h`
+}

@@ -125,6 +125,10 @@ router
       summary: 'Waypoint OS overview: detected GPU/SDR, survival library counts, first-boot progress, radio gateway status',
       tags: ['waypoint'],
     })
+    documented(router.get('/power', [WaypointController, 'powerStatus']), {
+      summary: 'Battery and wall-power status read from the host',
+      tags: ['waypoint'],
+    })
     documented(router.get('/books-credentials', [WaypointController, 'booksCredentials']), {
       summary: 'Books app admin login (Command Center only; same-origin requests)',
       tags: ['waypoint'],
@@ -192,6 +196,7 @@ router
     router.get('/legal', [SettingsController, 'legal'])
     router.get('/radio', [WaypointController, 'radioPage'])
     router.get('/about', [WaypointController, 'aboutPage'])
+    router.get('/power', [WaypointController, 'powerPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])
     router.get('/update', [SettingsController, 'update'])
