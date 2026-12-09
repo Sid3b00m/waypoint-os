@@ -11,6 +11,7 @@ import ChatsController from '#controllers/chats_controller'
 import ConditionsController from '#controllers/conditions_controller'
 import DocsController from '#controllers/docs_controller'
 import DrugReferenceController from '#controllers/drug_reference_controller'
+import DrugAiController from '#controllers/drug_ai_controller'
 import DownloadsController from '#controllers/downloads_controller'
 import EasySetupController from '#controllers/easy_setup_controller'
 import HomeController from '#controllers/home_controller'
@@ -904,6 +905,8 @@ router
 router.get('/drug-reference', [DrugReferenceController, 'index'])
 router.get('/drug-reference/interactions', [DrugReferenceController, 'interactions'])
 router.get('/drug-reference/:id', [DrugReferenceController, 'show'])
+router.get('/api/drug-reference/ai/status', [DrugAiController, 'status'])
+router.post('/api/drug-reference/ai/ask', [DrugAiController, 'ask'])
 router
   .group(() => {
     documented(router.get('/search', [DrugReferenceController, 'search']), {
