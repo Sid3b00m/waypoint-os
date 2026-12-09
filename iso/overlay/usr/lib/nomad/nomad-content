@@ -152,6 +152,34 @@ def books_password():
     log("books-password: default admin/admin123 replaced with a random password (shown in the Command Center under Add Your Books; also /etc/nomad/credentials.env)")
     return True
 
+def books_guest():
+    """Let anyone on the LAN browse and read Books without logging in (Calibre-Web anonymous
+    browsing + Guest user may view/download). Admin login stays for uploads and settings."""
+    db = f"{STORAGE}/calibreweb/config/app.db"
+    VIEW = 32 | 2 | 256  # ROLE_ANONYMOUS | ROLE_DOWNLOAD | ROLE_VIEWER
+    for _ in range(60):
+        if os.path.exists(db):
+            break
+        time.sleep(5)
+    if not os.path.exists(db):
+        log("books-guest: app.db not there yet"); return False
+    con = sqlite3.connect(db, timeout=30)
+    anon = con.execute("select config_anonbrowse from settings").fetchone()
+    guest = con.execute("select id, role from user where name='Guest'").fetchone()
+    con.close()
+    if anon is None or not guest:
+        log("books-guest: Books database not ready"); return False
+    if anon[0] == 1 and guest[1] == VIEW:
+        return True
+    sh("docker", "stop", "nomad_calibreweb")
+    con = sqlite3.connect(db, timeout=30)
+    con.execute("update settings set config_anonbrowse=1")
+    con.execute("update user set role=? where id=?", (VIEW, guest[0]))
+    con.commit(); con.close()
+    sh("docker", "start", "nomad_calibreweb")
+    log("books-guest: anonymous browsing on - no login needed to read Books")
+    return True
+
 # ------------------------------------------------------------------ USB import
 def find_usb():
     dev = f"/dev/disk/by-label/{C['NOMAD_USB_LABEL']}"
@@ -223,7 +251,7 @@ def do_pack(p, st, net):
                 setp(st, pid, "waiting", "offline - image needs internet or NOMAD-DATA/images"); return False
             if not ensure_service(p["service"], p.get("image")):
                 setp(st, pid, "retry", "service not running yet"); return False
-        if p.get("post") == "books-password" and not books_password():
+        if p.get("post") == "books-password" and not (books_password() and books_guest()):
             setp(st, pid, "retry", "waiting for Books database"); return False
         setp(st, pid, "done", f"{p['service']} running"); return True
     if kind == "unit":
@@ -298,6 +326,8 @@ if __name__ == "__main__":
         sys.exit(0 if usb_import(load_state()) else 1)
     if cmd == "books-password":
         sys.exit(0 if books_password() else 1)
+    if cmd == "books-guest":
+        sys.exit(0 if books_guest() else 1)
     if cmd == "downloads":
         st = load_state(); refresh_downloads(st); print(json.dumps(st.get("downloads"), indent=1)); sys.exit(0)
     print(__doc__); sys.exit(2)
