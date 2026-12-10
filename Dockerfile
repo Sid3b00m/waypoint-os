@@ -26,6 +26,15 @@ WORKDIR /app
 ADD admin/package.json admin/package-lock.json ./
 RUN npm ci --omit=dev
 
+# ZIM helper stage: the separate GPL-3.0 program that reads ZIM files with libzim
+# (see zim-helper/README.md). Built on its own and copied in as a separate program;
+# the Apache-2.0 Command Center only talks to it over a pipe.
+FROM base AS zim-helper
+WORKDIR /zim-helper
+ADD zim-helper/package.json zim-helper/package-lock.json ./
+RUN npm ci --omit=dev
+ADD zim-helper/zim-helper.mjs zim-helper/LICENSE zim-helper/README.md ./
+
 # Build stage
 FROM base AS build
 WORKDIR /app
@@ -74,30 +83,24 @@ RUN set -eux; \
 
 # Labels
 LABEL org.opencontainers.image.title="Waypoint OS Command Center" \
-      org.opencontainers.image.description="Waypoint OS Command Center, based on Project N.O.M.A.D. by Crosstalk Solutions" \
+      org.opencontainers.image.description="Waypoint OS Command Center (Apache-2.0; attribution in NOTICE)" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.revision="${VCS_REF}" \
-      org.opencontainers.image.vendor="Crosstalk Solutions, LLC" \
-      org.opencontainers.image.documentation="https://github.com/CrosstalkSolutions/project-nomad/blob/main/README.md" \
-      org.opencontainers.image.source="https://github.com/CrosstalkSolutions/project-nomad" \
+      org.opencontainers.image.vendor="Waypoint OS" \
+      org.opencontainers.image.documentation="https://github.com/Sid3b00m/waypoint-os/blob/main/README.md" \
+      org.opencontainers.image.source="https://github.com/Sid3b00m/waypoint-os" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 ENV NODE_ENV=production
 
-# Creator Packs entitlement key, injected into OFFICIAL release builds at build
-# time (--build-arg CREATOR_PACKS_APP_KEY=... from the CREATOR_PACKS_APP_KEY CI
-# secret; see build-primary-image.yml). Baked as an ENV so admin/start/env.ts
-# reads it at runtime. Empty by default, so builds from source (and any build
-# without the secret) ship UNCONFIGURED and hide the Creator Packs UI. The key
-# lands in this public image layer (extractable — the accepted ceiling); rotate
-# via `wrangler secret put APP_KEY` + a new image if it leaks.
-ARG CREATOR_PACKS_APP_KEY=""
-ENV CREATOR_PACKS_APP_KEY=$CREATOR_PACKS_APP_KEY
 
 WORKDIR /app
 COPY --from=production-deps /app/node_modules /app/node_modules
 COPY --from=build /app/build /app
+# Apache-2.0 section 4(d): ship the license, NOTICE and third-party list with the image.
+COPY LICENSE NOTICE THIRD_PARTY_LICENSES.md /usr/share/doc/waypoint-os/
+COPY --from=zim-helper /zim-helper /app/zim-helper
 # Generate version.json from the VERSION build-arg so the image tag is the
 # single source of truth (previously copied root package.json, which drifted
 # from the tag when semantic-release did not commit the bump back).

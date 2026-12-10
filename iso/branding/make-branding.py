@@ -24,7 +24,7 @@ bg.paste(lg, (80, 70), lg)
 d.text((250, 92), "Waypoint OS", font=font(64), fill=(247, 238, 220))
 d.text((254, 172), "Offline survival knowledge and AI server", font=font(24, False), fill=(201, 185, 159))
 d.line([(80, 250), (W - 80, 250)], fill=(168, 74, 18), width=3)
-d.text((80, H - 60), "Based on Project N.O.M.A.D. by Crosstalk Solutions  |  Ubuntu 26.04 base  |  unofficial build",
+d.text((80, H - 60), "Free and open source (Apache-2.0)  |  Ubuntu 26.04 base  |  unofficial build",
        font=font(16, False), fill=(175, 175, 165))
 bg.save(os.path.join(out, "grub-bg.png"), optimize=True)
 logo.resize((96, 96), Image.LANCZOS).save(os.path.join(out, "calamares-logo.png"))

@@ -1,5 +1,5 @@
 [Unit]
-Description=Re-check Nomad first-boot content until complete
+Description=Re-check Waypoint first-boot content until complete
 ConditionPathExists=!/var/lib/nomad/content.done
 
 [Timer]

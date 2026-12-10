@@ -170,8 +170,11 @@ export default function BenchmarkPage(props: {
     },
   })
 
+  // Waypoint OS has no community leaderboard (results stay on this box), so sharing is off.
+  const COMMUNITY_SHARING = false
   // Check if the latest result is a full benchmark with AI data (eligible for sharing)
   const canShareBenchmark =
+    COMMUNITY_SHARING &&
     latestResult &&
     latestResult.benchmark_type === 'full' &&
     latestResult.ai_tokens_per_second !== null &&
@@ -179,7 +182,7 @@ export default function BenchmarkPage(props: {
     !latestResult.submitted_to_repository
 
   // How to present the headline score: partial (System/AI Only) runs are NOT the
-  // NOMAD Score and are relabelled + flagged so users don't mistake them for it.
+  // Waypoint Score and are relabelled + flagged so users don't mistake them for it.
   const scoreInfo = latestResult ? getScoreDisplay(latestResult.benchmark_type) : null
 
   // Handle Full Benchmark click with pre-flight check
@@ -219,7 +222,7 @@ export default function BenchmarkPage(props: {
           <div className="mb-8">
             <h1 className="text-4xl font-bold text-desert-green mb-2">System Benchmark</h1>
             <p className="text-desert-stone-dark">
-              Measure your server's performance and compare with the NOMAD community
+              Measure your server's CPU, memory, disk and AI performance
             </p>
           </div>
 
@@ -266,7 +269,7 @@ export default function BenchmarkPage(props: {
                     <Alert
                       type="warning"
                       title={`${aiAssistantName} Required`}
-                      message={`Full benchmark requires ${aiAssistantName} to be installed. Install it to measure your complete NOMAD capability and share results with the community.`}
+                      message={`Full benchmark requires ${aiAssistantName} to be installed. Install it to measure the complete system, including AI.`}
                       variant="bordered"
                       dismissible
                       onDismiss={() => setShowAIRequiredAlert(false)}
@@ -323,7 +326,7 @@ export default function BenchmarkPage(props: {
                       >
                         Install it
                       </Link>{' '}
-                      to run full benchmarks and share results with the community.
+                      to run full benchmarks.
                     </p>
                   )}
                 </div>
@@ -337,7 +340,7 @@ export default function BenchmarkPage(props: {
               <section className="mb-12">
                 <h2 className="text-2xl font-bold text-desert-green mb-6 flex items-center gap-2">
                   <div className="w-1 h-6 bg-desert-green" />
-                  {scoreInfo?.label ?? 'NOMAD Score'}
+                  {scoreInfo?.label ?? 'Waypoint Score'}
                   {scoreInfo?.isPartial && (
                     <span className="ml-1 px-2 py-0.5 rounded-full bg-desert-stone-light text-desert-stone-dark text-xs font-semibold uppercase tracking-wide">
                       Partial
@@ -350,7 +353,7 @@ export default function BenchmarkPage(props: {
                     <div className="shrink-0">
                       <CircularGauge
                         value={latestResult.nomad_score}
-                        label={latestResult.nomad_score_v2 != null ? 'Legacy Score' : 'NOMAD Score'}
+                        label={latestResult.nomad_score_v2 != null ? 'Legacy Score' : 'Waypoint Score'}
                         size="lg"
                         variant="cpu"
                         subtext="out of 100"
@@ -366,8 +369,8 @@ export default function BenchmarkPage(props: {
                               {latestResult.nomad_score_v2.toFixed(1)}
                             </div>
                             <div className="text-sm text-desert-stone-dark flex items-center gap-1">
-                              NOMAD Score
-                              <InfoTooltip text="NOMAD Score v2 is an uncapped index versus the NOMAD Reference Build, which scores exactly 1000. Higher is better, and there is no ceiling." />
+                              Waypoint Score
+                              <InfoTooltip text="Waypoint Score v2 is an uncapped index versus the Waypoint Reference Build, which scores exactly 1000. Higher is better, and there is no ceiling." />
                             </div>
                           </div>
                           <p className="text-sm text-desert-stone-dark">
@@ -398,7 +401,7 @@ export default function BenchmarkPage(props: {
                           <p className="text-desert-stone-dark">
                             {scoreInfo?.isPartial
                           ? scoreInfo.cta
-                          : 'Your NOMAD Score is a weighted composite of all benchmark results.'}
+                          : 'Your Waypoint Score is a weighted composite of all benchmark results.'}
                           </p>
                         </>
                       )}
@@ -464,7 +467,8 @@ export default function BenchmarkPage(props: {
                       )}
 
                       {/* Show message for partial benchmarks */}
-                      {latestResult &&
+                      {COMMUNITY_SHARING &&
+                        latestResult &&
                         !latestResult.submitted_to_repository &&
                         !canShareBenchmark && (
                           <Alert
@@ -479,18 +483,9 @@ export default function BenchmarkPage(props: {
                         <Alert
                           type="success"
                           title="Shared with Community"
-                          message="Your benchmark has been submitted to the community leaderboard. Thanks for contributing!"
+                          message="This result was submitted to a community leaderboard before this box ran Waypoint OS."
                           variant="bordered"
-                        >
-                          <a
-                            href="https://benchmark.projectnomad.us"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-sm text-desert-green hover:underline mt-2 inline-block"
-                          >
-                            View the leaderboard →
-                          </a>
-                        </Alert>
+                        />
                       )}
                     </div>
                   </div>
@@ -666,7 +661,7 @@ export default function BenchmarkPage(props: {
                         </div>
                       </div>
                       <div>
-                        <div className="text-desert-stone-dark">NOMAD Score</div>
+                        <div className="text-desert-stone-dark">Waypoint Score</div>
                         <div className="font-bold text-desert-green">
                           {(latestResult.nomad_score_v2 ?? latestResult.nomad_score).toFixed(1)}
                         </div>

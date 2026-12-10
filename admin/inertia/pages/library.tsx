@@ -23,33 +23,14 @@ type LibraryStatus = {
 }
 
 /**
- * Books admin login. On Waypoint OS the password is randomized at first boot and shown only here
- * (fetched on demand from the Command Center; the :8099 status page no longer shows it).
+ * Books is a read-only guest library on Waypoint OS: anyone on the network can browse and download,
+ * nobody can sign in or register from the LAN. Adding books happens here (uploads) or from packs.
  */
-function BooksLogin() {
-  const [creds, setCreds] = useState<{ user: string; password: string | null } | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const reveal = async () => {
-    try {
-      const { data } = await axios.get('/api/waypoint/books-credentials')
-      setCreds(data)
-    } catch (e: any) {
-      setErr(e?.response?.data?.message || 'Could not read the Books login')
-    }
-  }
-  if (!creds) {
-    return (
-      <div className="text-sm mt-2" data-testid="books-login">
-        <button type="button" onClick={reveal} className="underline font-semibold text-desert-green">Show Books admin login</button>
-        {err && <span className="text-red-700 ml-2">{err}</span>}
-      </div>
-    )
-  }
+function BooksGuestNote() {
   return (
-    <p className="text-sm mt-2" data-testid="books-login">
-      Books login: <code>{creds.user}</code> /{' '}
-      {creds.password ? <code className="select-all">{creds.password}</code> : <span>default <code>admin123</code> (not randomized yet)</span>}
-      . Change it in the Books app after signing in.
+    <p className="text-sm mt-2 text-text-muted" data-testid="books-guest-note">
+      The Library opens as a guest: browse, read and download. No account is needed, and new books
+      are added from this page.
     </p>
   )
 }
@@ -189,7 +170,7 @@ export default function LibraryPage(props: { library: LibraryStatus }) {
             ) : (
               <p className="text-sm text-text-muted">Install the Books app from the <Link href="/supply-depot" className="underline">Supply Depot</Link> to read your books.</p>
             )}
-            <BooksLogin />
+            <BooksGuestNote />
           </div>
           <div className="rounded border border-border-default p-4">
             <div className="flex justify-between items-center mb-2">

@@ -84,7 +84,7 @@ export default class Service extends BaseModel {
 
   // True when this row is only a dashboard shortcut: a name, icon and URL with no
   // container behind it. Distinct from is_custom, which is still a real container
-  // NOMAD installs and manages. A link tile has no lifecycle, so no Start/Stop/
+  // Waypoint installs and manages. A link tile has no lifecycle, so no Start/Stop/
   // Update/Uninstall may be offered for one.
   @column({
     serialize(value) {

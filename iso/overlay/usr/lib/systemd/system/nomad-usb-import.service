@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad: import content from a NOMAD-DATA USB drive
+Description=Waypoint: import content from a NOMAD-DATA USB drive
 After=nomad-stack.service
 
 [Service]

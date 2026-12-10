@@ -5,7 +5,7 @@ import { ChatSession } from '../../../types/chat'
 import { IconMessage } from '@tabler/icons-react'
 import { useState } from 'react'
 import KnowledgeBaseModal from './KnowledgeBaseModal'
-import NomadMdModal from './NomadMdModal'
+import WaypointMdModal from './WaypointMdModal'
 
 interface ChatSidebarProps {
   sessions: ChatSession[]
@@ -32,7 +32,7 @@ export default function ChatSidebar({
   const [isKnowledgeBaseModalOpen, setIsKnowledgeBaseModalOpen] = useState(
     () => new URLSearchParams(window.location.search).get('knowledge_base') === 'true'
   )
-  const [isNomadMdModalOpen, setIsNomadMdModalOpen] = useState(false)
+  const [isWaypointMdModalOpen, setIsWaypointMdModalOpen] = useState(false)
 
   function handleCloseKnowledgeBase() {
     setIsKnowledgeBaseModalOpen(false)
@@ -118,7 +118,7 @@ export default function ChatSidebar({
         <StyledButton
           onClick={() => {
             // /chat is served by the admin app itself, so navigate in place rather than
-            // spawning a window. Popping out broke anyone running NOMAD as an installed
+            // spawning a window. Popping out broke anyone running Waypoint as an installed
             // web app or in kiosk mode, who then had a stray window to get back out of.
             router.visit(isInModal ? '/chat' : '/home')
           }}
@@ -153,14 +153,14 @@ export default function ChatSidebar({
         </StyledButton>
         <StyledButton
           onClick={() => {
-            setIsNomadMdModalOpen(true)
+            setIsWaypointMdModalOpen(true)
           }}
           icon="IconFileDescription"
           variant="primary"
           size="sm"
           fullWidth
         >
-          NOMAD.md
+          WAYPOINT.md
         </StyledButton>
         {sessions.length > 0 && (
           <StyledButton
@@ -177,10 +177,10 @@ export default function ChatSidebar({
       {isKnowledgeBaseModalOpen && (
         <KnowledgeBaseModal aiAssistantName={aiAssistantName} onClose={handleCloseKnowledgeBase} />
       )}
-      {isNomadMdModalOpen && (
-        <NomadMdModal
+      {isWaypointMdModalOpen && (
+        <WaypointMdModal
           aiAssistantName={aiAssistantName}
-          onClose={() => setIsNomadMdModalOpen(false)}
+          onClose={() => setIsWaypointMdModalOpen(false)}
         />
       )}
     </aside>

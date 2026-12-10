@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for release system files staged by the Waypoint OS updater
+ConditionKernelCommandLine=!boot=casper
+
+[Path]
+PathExists=/var/lib/nomad/update/apply-request
+# /var/lib/nomad/update comes from tmpfiles.d/nomad-update.conf.
+
+[Install]
+WantedBy=multi-user.target

@@ -10,9 +10,9 @@ import { AppAutoUpdateStatus, AutoUpdateStatus, CheckLatestVersionResult, Conten
 import { DownloadJobWithProgress, WikipediaState } from '../../types/downloads'
 import type { Country, CountryCode, CountryGroup, MapExtractPreflight } from '../../types/maps'
 import { EmbedJobWithProgress, FileWarningsResult, StoredFileInfo } from '../../types/rag'
-import type { CategoryWithStatus, CollectionWithStatus, ContentUpdateCheckResult, CreatorPackWithStatus, ResourceUpdateInfo } from '../../types/collections'
+import type { CategoryWithStatus, CollectionWithStatus, ContentUpdateCheckResult, ResourceUpdateInfo } from '../../types/collections'
 import { catchInternal } from './util'
-import { NomadChatResponse, NomadInstalledModel, NomadOllamaModel, OllamaChatRequest } from '../../types/ollama'
+import { WaypointChatResponse, WaypointInstalledModel, WaypointOllamaModel, OllamaChatRequest } from '../../types/ollama'
 import BenchmarkResult from '#models/benchmark_result'
 import { BenchmarkType, RunBenchmarkResponse, SubmitBenchmarkResponse, UpdateBuilderTagResponse } from '../../types/benchmark'
 import type { CreateMapMarkerPayload, MapMarkerResponse, UpdateMapMarkerPayload } from '../../types/maps'
@@ -302,7 +302,7 @@ class API {
 
   async getInstalledModels() {
     return catchInternal(async () => {
-      const response = await this.client.get<NomadInstalledModel[]>('/ollama/installed-models')
+      const response = await this.client.get<WaypointInstalledModel[]>('/ollama/installed-models')
       return response.data
     })()
   }
@@ -328,7 +328,7 @@ class API {
   async getAvailableModels(params: { query?: string; recommendedOnly?: boolean; limit?: number; force?: boolean }) {
     return catchInternal(async () => {
       const response = await this.client.get<{
-        models: NomadOllamaModel[]
+        models: WaypointOllamaModel[]
         hasMore: boolean
       }>('/ollama/models', {
         params: { sort: 'pulls', ...params },
@@ -350,10 +350,10 @@ class API {
         if (!response.ok) {
           throw new Error(responseBody?.message ?? `HTTP error: ${response.status}`)
         }
-        return responseBody as NomadChatResponse
+        return responseBody as WaypointChatResponse
       }
 
-      const response = await this.client.post<NomadChatResponse>('/ollama/chat', chatRequest)
+      const response = await this.client.post<WaypointChatResponse>('/ollama/chat', chatRequest)
       return response.data
     })()
   }
@@ -781,34 +781,6 @@ class API {
     })()
   }
 
-  async getCreatorPacks() {
-    return catchInternal(async () => {
-      const response = await this.client.get<{
-        configured: boolean
-        packs: CreatorPackWithStatus[]
-        downloads: DownloadJobWithProgress[]
-      }>('/creator-packs')
-      return response.data
-    })()
-  }
-
-  async installCreatorPack(id: string) {
-    return catchInternal(async () => {
-      const response = await this.client.post<{ message: string; filename?: string }>(
-        `/creator-packs/${id}/install`
-      )
-      return response.data
-    })()
-  }
-
-  async uninstallCreatorPack(id: string) {
-    return catchInternal(async () => {
-      const response = await this.client.delete<{ message: string; filename?: string }>(
-        `/creator-packs/${id}`
-      )
-      return response.data
-    })()
-  }
 
   async listDocs() {
     return catchInternal(async () => {
@@ -987,8 +959,11 @@ class API {
 
   async startSystemUpdate() {
     return catchInternal(async () => {
-      const response = await this.client.post<{ success: boolean; message: string }>(
-        '/system/update'
+      // 409/503 carry a readable reason (no update found on GitHub, sidecar missing, already running)
+      const response = await this.client.post<{ success: boolean; message?: string; error?: string }>(
+        '/system/update',
+        undefined,
+        { validateStatus: (s) => (s >= 200 && s < 300) || s === 409 || s === 503 }
       )
       return response.data
     })()
@@ -1009,16 +984,6 @@ class API {
       const errorMessage = error.response?.data?.error || error.message || 'Failed to submit benchmark'
       throw new Error(errorMessage)
     }
-  }
-
-  async subscribeToReleaseNotes(email: string) {
-    return catchInternal(async () => {
-      const response = await this.client.post<{ success: boolean; message: string }>(
-        '/system/subscribe-release-notes',
-        { email }
-      )
-      return response.data
-    })()
   }
 
   async syncRAGStorage() {
@@ -1246,17 +1211,17 @@ class API {
     })()
   }
 
-  async getNomadMd() {
+  async getWaypointMd() {
     return catchInternal(async () => {
-      const response = await this.client.get<{ content: string }>('/ai/nomad-md')
+      const response = await this.client.get<{ content: string }>('/ai/waypoint-md')
       return response.data
     })()
   }
 
-  async saveNomadMd(content: string) {
+  async saveWaypointMd(content: string) {
     return catchInternal(async () => {
       const response = await this.client.put<{ success: boolean; message: string }>(
-        '/ai/nomad-md',
+        '/ai/waypoint-md',
         { content }
       )
       return response.data

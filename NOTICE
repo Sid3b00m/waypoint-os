@@ -1,19 +1,54 @@
 Waypoint OS
-Copyright 2026 Waypoint OS contributors
+Copyright 2026 Ryan Phillips and Waypoint OS contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product is a derivative of Project N.O.M.A.D. (Project NOMAD) by Crosstalk Solutions, LLC
 (https://github.com/Crosstalk-Solutions/project-nomad, https://www.projectnomad.us),
 based on upstream release v1.35.2 (commit 8dcb8ea), licensed under the Apache License, Version 2.0.
-The upstream commit history is kept in this repository. Files changed from upstream are listed by
-`git diff 8dcb8ea --stat`.
+Copyright 2024-2026 Crosstalk Solutions, LLC. The upstream commit history is kept in this
+repository. Files changed from upstream are listed by `git diff 8dcb8ea --stat`.
 
 Waypoint OS is an unofficial, independent project. It is not affiliated with or endorsed by
 Crosstalk Solutions, Canonical/Ubuntu, or any content publisher. "Project N.O.M.A.D." and
-"Project NOMAD" are names of Crosstalk Solutions.
+"Project NOMAD" are names of Crosstalk Solutions. Some internal identifiers (the `nomad` system
+user, /etc/nomad, nomad_* container names, NOMAD_* settings) keep upstream names for compatibility
+only; they do not refer to the upstream product.
 
-radio-ai-gateway/ is distributed under its own MIT License (radio-ai-gateway/LICENSE).
+Parts with their own licenses
+-----------------------------
 
-Third-party content (books, Wikipedia, AI models, container images) is NOT included in this
-repository. It is downloaded by the device at first boot from its original publishers under
-their own licenses; see content-packs/survival-library/README.md and the license fields in
+radio-ai-gateway/ is distributed under its own MIT License (radio-ai-gateway/LICENSE). Its
+optional Piper text-to-speech engine (piper-tts, GPL-3.0-or-later) is installed separately and
+run as a separate program; it is not part of the MIT code.
+
+zim-helper/ is a separate program licensed under the GNU General Public License v3.0 only
+(zim-helper/LICENSE), because it uses @openzim/libzim (GPL-3.0). The Command Center runs it as a
+subprocess and exchanges JSON over stdin/stdout; it does not link or import it. Source for the
+helper is in zim-helper/; libzim source is at https://github.com/openzim/libzim and
+https://github.com/openzim/node-libzim.
+
+The Command Center image bundles these npm packages under licenses other than MIT/BSD/ISC/Apache:
+  - sharp's libvips binaries (@img/sharp-libvips-*), LGPL-3.0-or-later, used unmodified as a
+    dynamically loaded library. Source: https://github.com/lovell/sharp-libvips
+  - lightningcss, MPL-2.0, unmodified. Source: https://github.com/parcel-bundler/lightningcss
+  - caniuse-lite, CC-BY-4.0, browser support data by Alexis Deveria (https://caniuse.com)
+  - jszip, dual-licensed MIT or GPL-3.0-or-later; used here under the MIT license
+The full list is in THIRD_PARTY_LICENSES.md (regenerate with tools/generate-third-party-licenses.py).
+
+Separate container programs
+---------------------------
+
+Waypoint OS starts other programs in their own Docker containers, pulled unmodified from their
+publishers. They are separate works under their own licenses, including GPL-2.0 (MySQL, Jellyfin,
+sysbench), GPL-3.0 (Kiwix Serve, Calibre-Web Automated, IT-Tools, Meshtastic Web) and AGPL-3.0
+(Homebox, Vaultwarden). Their source code is available from those publishers; see
+THIRD_PARTY_LICENSES.md for the list.
+
+Content
+-------
+
+Third-party content (books, Wikipedia, AI models, maps) is NOT included in this repository. It is
+downloaded by the device from its original publishers under their own licenses; see
+content-packs/survival-library/README.md and the license fields in
 collections/survival-library.json.

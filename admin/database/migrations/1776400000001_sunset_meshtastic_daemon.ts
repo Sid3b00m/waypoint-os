@@ -19,7 +19,7 @@ export default class extends BaseSchema {
         .where('installed', false)
         .delete()
 
-      // Currently installed (rare) → keep the row so it stays Nomad's handle to stop/uninstall the
+      // Currently installed (rare) → keep the row so it stays Waypoint's handle to stop/uninstall the
       // container, but flag it deprecated: it drops out of the catalog (see SystemService.getServices)
       // and shows a "Legacy" badge. Honors the "we don't remove pre-installed apps" policy.
       await db

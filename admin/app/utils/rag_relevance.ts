@@ -8,7 +8,7 @@ import { parseMinRelevance } from './misc.js'
  *
  * Read on every chat turn, changed roughly never, so a KV round-trip per turn
  * would be pure overhead on the critical path. Cached at module scope rather
- * than on a service instance: NOMAD's services are `@inject()` but are not
+ * than on a service instance: Waypoint's services are `@inject()` but are not
  * registered as singletons, so instance state lives and dies with a single
  * request — which is why ContextWindowService's "memoized for the process
  * lifetime" memo isn't, and why its invalidate() never had a caller to matter to.

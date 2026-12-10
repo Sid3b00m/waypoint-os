@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build (download + verify) the NOMAD free survival library and write catalog.json.
+"""Build (download + verify) the Waypoint free survival library and write catalog.json.
 
 Usage: build_library.py --out /workspace/nomad-content/library [--jobs 4]
 Re-runnable: files already present with a recorded sha256 are kept.
@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources as S
 
-UA = "Mozilla/5.0 (X11; Linux x86_64) NOMAD-library-builder/1.0"
+UA = "Mozilla/5.0 (X11; Linux x86_64) Waypoint-library-builder/1.0"
 GOV_HINTS = re.compile(r"USDA|Office of Civil Defense|Forest Service|Signal Corps|US Army|Agricultur", re.I)
 
 def fetch(url, dest, timeout=180):
@@ -189,7 +189,7 @@ def main():
     catalog = {
         "spec_version": S.SPEC_VERSION,
         "id": "nomad-survival-library",
-        "name": "NOMAD Free Survival Library",
+        "name": "Waypoint Free Survival Library",
         "description": "Free survival, homesteading, first-aid, food-preservation, radio and preparedness books: US government works, US public domain, CC BY-SA Wikibooks, plus two free-for-personal-use Hesperian guides fetched from their source.",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "item_count": len(ok),

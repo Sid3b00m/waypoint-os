@@ -11,7 +11,7 @@ interface ScoreRevealProps {
   onDone: () => void
 }
 
-// Same thresholds as the NOMAD Score section on the benchmark page.
+// Same thresholds as the Waypoint Score section on the benchmark page.
 const getScoreColor = (score: number) => {
   if (score >= 70) return 'text-green-600'
   if (score >= 40) return 'text-yellow-600'
@@ -43,7 +43,7 @@ function useCountUp(target: number, durationMs = 1200): number {
 
 /**
  * End-of-run score reveal. Replaces the abrupt unmount of the live run view
- * with a deliberate report: big NOMAD score gauge + count-up number, then the
+ * with a deliberate report: big Waypoint score gauge + count-up number, then the
  * sub-score gauges cascading in. Dismisses via the Continue button or an
  * auto-dismiss timer.
  */
@@ -53,7 +53,7 @@ export default function ScoreReveal({
   onDone,
 }: ScoreRevealProps) {
   const displayScore = useCountUp(result.nomad_score)
-  // A partial (System/AI Only) run is not the NOMAD Score -- relabel + flag it.
+  // A partial (System/AI Only) run is not the Waypoint Score -- relabel + flag it.
   const scoreInfo = getScoreDisplay(result.benchmark_type)
 
   // Sub-score gauges, mirroring the System Performance / AI Performance grids.
@@ -138,7 +138,7 @@ export default function ScoreReveal({
               <p className="text-desert-stone-dark">
                 {scoreInfo.isPartial
                   ? scoreInfo.cta
-                  : 'Your NOMAD Score is a weighted composite of all benchmark results.'}
+                  : 'Your Waypoint Score is a weighted composite of all benchmark results.'}
               </p>
             </div>
           </div>

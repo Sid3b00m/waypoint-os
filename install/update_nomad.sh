@@ -1,13 +1,14 @@
 #!/bin/bash
 
-# Project NOMAD Update Script
+# Waypoint OS Update Script
 
 ###################################################################################################################################################################################################
 
-# Script                | Project NOMAD Update Script
-# Version               | 1.0.1
-# Author                | Crosstalk Solutions, LLC
-# Website               | https://crosstalksolutions.com
+# Script                | Waypoint OS Update Script
+# Version               | 1.1.0
+# Author                | Ryan Phillips and Waypoint OS contributors
+# Based on              | Project N.O.M.A.D. by Crosstalk Solutions, LLC (Apache-2.0)
+# Website               | https://github.com/Sid3b00m/waypoint-os
 
 ###################################################################################################################################################################################################
 #                                                                                                                                                                                                 #
@@ -66,7 +67,7 @@ check_is_debian_based() {
 }
 
 get_update_confirmation(){
-  read -p "This script will update Project NOMAD and its dependencies on your machine. No data loss is expected, but you should always back up your data before proceeding. Are you sure you want to continue? (y/n): " choice
+  read -p "This script will update Waypoint OS to the newest release on GitHub (${WAYPOINT_REPO}). Your current setup is backed up first and restored automatically if the new version does not start. No data loss is expected, but you should always back up your data before proceeding. Are you sure you want to continue? (y/n): " choice
   case "$choice" in
     y|Y )
       echo -e "${GREEN}#${RESET} User chose to continue with the update."
@@ -85,7 +86,7 @@ get_update_confirmation(){
 
 ensure_docker_installed_and_running() {
   if ! command -v docker &> /dev/null; then
-    echo -e "${RED}#${RESET} Docker is not installed. This is unexpected, as Project NOMAD requires Docker to run. Did you mean to use the install script instead of the update script?"
+    echo -e "${RED}#${RESET} Docker is not installed. This is unexpected, as Waypoint OS requires Docker to run. Did you mean to use the install script instead of the update script?"
     exit 1
   fi
 
@@ -116,18 +117,56 @@ ensure_docker_compose_file_exists() {
   fi
 }
 
-force_recreate() {
-  echo -e "${YELLOW}#${RESET} Pulling the latest Docker images..."
-  if ! docker compose -p project-nomad -f /opt/project-nomad/compose.yml pull; then
-    echo -e "${RED}#${RESET} Failed to pull the latest Docker images. Please check your network connection and the Docker registry status, then try again."
+WAYPOINT_REPO="Sid3b00m/waypoint-os"
+
+# Newest published version on GitHub: latest release, or the newest version tag if there are no releases.
+find_latest_github_tag() {
+  local api="https://api.github.com/repos/${WAYPOINT_REPO}" body
+  target_tag="${1:-}"
+  if [[ -z "$target_tag" ]]; then
+    body=$(curl -fsSL --max-time 15 -H 'Accept: application/vnd.github+json' "${api}/releases/latest" 2>/dev/null || true)
+    target_tag=$(printf '%s' "$body" | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)
+  fi
+  if [[ -z "$target_tag" ]]; then
+    body=$(curl -fsSL --max-time 15 -H 'Accept: application/vnd.github+json' "${api}/tags?per_page=100" 2>/dev/null || true)
+    target_tag=$(printf '%s' "$body" | sed -n 's/^ *"name": *"\(v\{0,1\}[0-9][0-9.]*[0-9]\)".*/\1/p' | sort -V | tail -n1)
+  fi
+  if [[ -z "$target_tag" ]]; then
+    echo -e "${RED}#${RESET} No release or version tag found on GitHub (${WAYPOINT_REPO}), or GitHub could not be reached (no internet, or the API rate limit of 60 requests an hour was hit). Try again later."
     exit 1
   fi
-  
-  echo -e "${YELLOW}#${RESET} Forcing recreation of containers..."
-  if ! docker compose -p project-nomad -f /opt/project-nomad/compose.yml up -d --force-recreate; then
-    echo -e "${RED}#${RESET} Failed to recreate containers. Please check the Docker logs for more details."
+  if ! [[ "$target_tag" =~ ^v?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z][0-9A-Za-z.-]{0,40})?$ ]]; then
+    echo -e "${RED}#${RESET} '${target_tag}' is not a version tag; refusing to install it."
     exit 1
   fi
+  echo -e "${GREEN}#${RESET} Newest version on GitHub: ${target_tag}\\n"
+}
+
+# The updater sidecar does the work: downloads the release source from GitHub, builds the images
+# on this machine, backs up compose.yml, switches over and rolls back if the new version is unhealthy.
+github_update() {
+  if ! sudo docker exec nomad_updater test -f /usr/local/bin/waypoint-update-lib.sh 2>/dev/null; then
+    echo -e "${RED}#${RESET} The updater container (nomad_updater) is missing or too old to install updates from GitHub."
+    echo -e "${RED}#${RESET} Reinstall it once from a current Waypoint OS release, then run this script again."
+    exit 1
+  fi
+  local now req status stage="" msg=""
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  req="{\"requested_at\":\"${now}\",\"requester\":\"update_nomad.sh\",\"target_tag\":\"${target_tag}\",\"source\":\"github\",\"repo\":\"${WAYPOINT_REPO}\",\"tarball_url\":\"https://github.com/${WAYPOINT_REPO}/archive/refs/tags/${target_tag}.tar.gz\"}"
+  printf '%s' "$req" | sudo docker exec -i nomad_updater sh -c 'cat > /shared/update-request.tmp && mv /shared/update-request.tmp /shared/update-request'
+  echo -e "${YELLOW}#${RESET} Update to ${target_tag} started. Building on this machine takes 10-20 minutes..."
+  for _ in $(seq 1 1800); do
+    sleep 2
+    status=$(sudo docker exec nomad_updater cat /shared/update-status 2>/dev/null || true)
+    stage=$(printf '%s' "$status" | sed -n 's/.*"stage": *"\([^"]*\)".*/\1/p')
+    msg=$(printf '%s' "$status" | sed -n 's/.*"message": *"\([^"]*\)".*/\1/p')
+    case "$stage" in
+      complete) echo -e "${GREEN}#${RESET} ${msg}"; return 0 ;;
+      error) echo -e "${RED}#${RESET} Update failed: ${msg}"; echo -e "${RED}#${RESET} Log: sudo docker exec nomad_updater cat /shared/update-log"; exit 1 ;;
+    esac
+  done
+  echo -e "${RED}#${RESET} The update is still running (last step: ${stage:-unknown}). Check the Command Center's Settings > Updates page."
+  exit 1
 }
 
 get_local_ip() {
@@ -139,11 +178,11 @@ get_local_ip() {
 }
 
 success_message() {
-  echo -e "${GREEN}#${RESET} Project NOMAD update completed successfully!\\n"
+  echo -e "${GREEN}#${RESET} Waypoint OS update completed successfully!\\n"
   echo -e "${GREEN}#${RESET} Installation files are located at /opt/project-nomad\\n\n"
-  echo -e "${GREEN}#${RESET} Project NOMAD's Command Center should automatically start whenever your device reboots. However, if you need to start it manually, you can always do so by running: ${WHITE_R}${nomad_dir}/start_nomad.sh${RESET}\\n"
+  echo -e "${GREEN}#${RESET} Waypoint OS's Command Center should automatically start whenever your device reboots. However, if you need to start it manually, you can always do so by running: ${WHITE_R}/opt/project-nomad/start_nomad.sh${RESET}\\n"
   echo -e "${GREEN}#${RESET} You can now access the management interface at http://localhost:8080 or http://${local_ip_address}:8080\\n"
-  echo -e "${GREEN}#${RESET} Thank you for supporting Project NOMAD!\\n"
+  echo -e "${GREEN}#${RESET} Thank you for supporting Waypoint OS!\\n"
 }
 
 ###################################################################################################################################################################################################
@@ -162,6 +201,7 @@ get_update_confirmation
 ensure_docker_installed_and_running
 check_docker_compose
 ensure_docker_compose_file_exists
-force_recreate
+find_latest_github_tag "${1:-}"
+github_update
 get_local_ip
 success_message

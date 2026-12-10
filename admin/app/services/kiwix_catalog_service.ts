@@ -5,11 +5,12 @@ import logger from '@adonisjs/core/services/logger'
 import InstalledResource from '#models/installed_resource'
 import { isRawListRemoteZimFilesResponse } from '../../util/zim.js'
 import { KIWIX_CATALOG_BASE_URL } from '../../constants/kiwix.js'
+import { MAPS_PMTILES_API_URL } from '../../constants/misc.js'
 
 /**
  * Local, in-process freshness check for installed content (Kiwix ZIM files +
  * PMTiles maps). This replaces the former dependency on the external
- * project-nomad-api `/api/v1/resources/check-updates` endpoint — every NOMAD
+ * project-nomad-api `/api/v1/resources/check-updates` endpoint — every Waypoint
  * instance now queries the upstream catalogs directly.
  *
  * Downloads have always gone straight to the Kiwix/GitHub mirrors regardless of
@@ -25,8 +26,7 @@ import { KIWIX_CATALOG_BASE_URL } from '../../constants/kiwix.js'
  * defensive — a malformed entry is skipped, never thrown.
  */
 
-const GITHUB_PMTILES_URL =
-  'https://api.github.com/repos/Crosstalk-Solutions/project-nomad-maps/contents/pmtiles'
+const GITHUB_PMTILES_URL = MAPS_PMTILES_API_URL
 
 const CATALOG_TIMEOUT_MS = 15000
 /** Concurrent ZIM catalog lookups — keep small to avoid hammering the mirror. */

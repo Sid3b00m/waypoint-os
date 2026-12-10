@@ -7,7 +7,7 @@ export type GpuHealthStatus = {
   ollamaGpuAccessible: boolean
   /**
    * 'intel' only ever accompanies status 'unsupported': a GPU is present but
-   * NOMAD ships no acceleration path for it, so inference runs on CPU.
+   * Waypoint ships no acceleration path for it, so inference runs on CPU.
    */
   gpuVendor?: 'nvidia' | 'amd' | 'intel'
   /**
@@ -28,7 +28,7 @@ export type SystemInformationResponse = {
   cpu: Systeminformation.CpuData
   mem: Systeminformation.MemData
   os: Systeminformation.OsData
-  disk: NomadDiskInfo[]
+  disk: WaypointDiskInfo[]
   currentLoad: Systeminformation.CurrentLoadData
   fsSize: Systeminformation.FsSizeData[]
   uptime: Systeminformation.TimeData
@@ -54,7 +54,7 @@ export type LSBlockDevice = {
   children?: LSBlockDevice[]
 }
 
-export type NomadDiskInfoRaw = {
+export type WaypointDiskInfoRaw = {
   diskLayout: {
     blockdevices: LSBlockDevice[]
   }
@@ -68,7 +68,7 @@ export type NomadDiskInfoRaw = {
   }[]
 }
 
-export type NomadDiskInfo = {
+export type WaypointDiskInfo = {
   name: string
   model: string
   vendor: string
@@ -87,8 +87,25 @@ export type NomadDiskInfo = {
   }[]
 }
 
+export type SystemUpdateStage =
+  | 'idle'
+  | 'starting'
+  | 'downloading'
+  | 'building'
+  | 'applying'
+  | 'verifying'
+  | 'host-files'
+  | 'rolling-back'
+  | 'pruning'
+  // stages reported by the older image-pull updater
+  | 'pulling'
+  | 'pulled'
+  | 'recreating'
+  | 'complete'
+  | 'error'
+
 export type SystemUpdateStatus = {
-  stage: 'idle' | 'starting' | 'pulling' | 'pulled' | 'recreating' | 'complete' | 'error'
+  stage: SystemUpdateStage
   progress: number
   message: string
   timestamp: string
@@ -96,10 +113,16 @@ export type SystemUpdateStatus = {
 
 
 export type CheckLatestVersionResult = {
-  success: boolean,
-  updateAvailable: boolean,
-  currentVersion: string,
-  latestVersion: string,
+  success: boolean
+  updateAvailable: boolean
+  currentVersion: string
+  latestVersion: string
+  /** Git tag on GitHub the update would install (e.g. "v0.2.0"). */
+  latestTag?: string | null
+  /** Whether the newest version came from a GitHub release or only a version tag. */
+  source?: 'release' | 'tag' | null
+  releaseUrl?: string | null
+  repository?: string
   message?: string
 }
 

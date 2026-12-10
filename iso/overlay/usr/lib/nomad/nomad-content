@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Project Nomad first-boot content: online download through the Command Center API, or USB import.
+"""Waypoint OS first-boot content: online download through the Command Center API, or USB import.
 
   nomad-content run           process the manifest (exit 0 = all selected packs done, 75 = retry later)
   nomad-content usb-import    import a NOMAD-DATA drive now
-  nomad-content books-password   randomize the Books app default admin password (idempotent)
+  nomad-content books-password   randomize the Books app default admin password (root-only, idempotent)
+  nomad-content books-guest      Books as a read-only guest library: anonymous view+download, no sign-up (idempotent)
 State: /var/lib/nomad/content-state.json (read by the status page). Logs: /var/log/nomad/nomad.log
 """
 import glob, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.request, urllib.error
@@ -142,14 +143,43 @@ def books_password():
     old = open(cred_f).read() if os.path.exists(cred_f) else ""
     old = "".join(l for l in old.splitlines(True) if not l.startswith("BOOKS_"))
     fd = os.open(cred_f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.write(fd, (old + f"BOOKS_URL_PORT=8420\nBOOKS_USER=admin\nBOOKS_PASSWORD={pw}\n").encode()); os.close(fd)
-    # Copy for the Command Center only (mounted read-only into nomad_admin as /host/nomad-dashboard).
-    # The :8099 status page no longer shows it.
-    os.makedirs("/etc/nomad/dashboard", mode=0o700, exist_ok=True)
-    fd = os.open("/etc/nomad/dashboard/books.env.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.write(fd, f"BOOKS_URL_PORT=8420\nBOOKS_USER=admin\nBOOKS_PASSWORD={pw}\n".encode()); os.close(fd)
-    os.replace("/etc/nomad/dashboard/books.env.tmp", "/etc/nomad/dashboard/books.env")
-    log("books-password: default admin/admin123 replaced with a random password (shown in the Command Center under Add Your Books; also /etc/nomad/credentials.env)")
+    os.write(fd, (old + f"BOOKS_URL_PORT=8421\nBOOKS_USER=admin\nBOOKS_PASSWORD={pw}\n").encode()); os.close(fd)
+    os.chmod(cred_f, 0o600)
+    log("books-password: default admin/admin123 replaced with a random password (root-only, /etc/nomad/credentials.env; "
+        "the admin UI is reachable only on the box itself at http://127.0.0.1:8421)")
+    return True
+
+# Calibre-Web role bits (cps/constants.py): ROLE_DOWNLOAD=2, ROLE_ANONYMOUS=32, ROLE_VIEWER=256.
+GUEST_ROLE = 32 | 2 | 256
+
+def books_guest():
+    """Books is a read-only public library: anonymous browsing (view + download only), no public
+    sign-up, and the admin login only on the box itself (port 8421 is bound to 127.0.0.1; the LAN port
+    8420 is the nomad_books_proxy, which refuses /admin, /login, /register, /user and /me).
+    Also removes the old Command Center copy of the admin password from earlier builds."""
+    try:
+        os.unlink("/etc/nomad/dashboard/books.env")
+    except FileNotFoundError:
+        pass
+    db = f"{STORAGE}/calibreweb/config/app.db"
+    if not os.path.exists(db):
+        log("books-guest: app.db not there yet"); return False
+    con = sqlite3.connect(db, timeout=30)
+    try:
+        cfg = con.execute("select config_anonbrowse, config_public_reg from settings").fetchone()
+        guest = con.execute("select role from user where name='Guest'").fetchone()
+    except sqlite3.Error as ex:
+        con.close(); log(f"books-guest: unexpected app.db schema ({ex})"); return False
+    con.close()
+    if cfg and cfg[0] == 1 and cfg[1] == 0 and guest and guest[0] == GUEST_ROLE:
+        return True
+    sh("docker", "stop", "nomad_calibreweb")
+    con = sqlite3.connect(db, timeout=30)
+    con.execute("update settings set config_anonbrowse=1, config_public_reg=0")
+    con.execute("update user set role=? where name='Guest'", (GUEST_ROLE,))
+    con.commit(); con.close()
+    sh("docker", "start", "nomad_calibreweb")
+    log("books-guest: anonymous read/download browsing on, public registration off")
     return True
 
 # ------------------------------------------------------------------ USB import
@@ -223,7 +253,7 @@ def do_pack(p, st, net):
                 setp(st, pid, "waiting", "offline - image needs internet or NOMAD-DATA/images"); return False
             if not ensure_service(p["service"], p.get("image")):
                 setp(st, pid, "retry", "service not running yet"); return False
-        if p.get("post") == "books-password" and not books_password():
+        if p.get("post") == "books-password" and not (books_password() and books_guest()):
             setp(st, pid, "retry", "waiting for Books database"); return False
         setp(st, pid, "done", f"{p['service']} running"); return True
     if kind == "unit":
@@ -298,6 +328,8 @@ if __name__ == "__main__":
         sys.exit(0 if usb_import(load_state()) else 1)
     if cmd == "books-password":
         sys.exit(0 if books_password() else 1)
+    if cmd == "books-guest":
+        sys.exit(0 if books_guest() else 1)
     if cmd == "downloads":
         st = load_state(); refresh_downloads(st); print(json.dumps(st.get("downloads"), indent=1)); sys.exit(0)
     print(__doc__); sys.exit(2)

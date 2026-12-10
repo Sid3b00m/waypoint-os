@@ -22,7 +22,7 @@ json.dump(c,open(os.path.join(dst,'catalog.json'),'w'),indent=2)
 with open(os.path.join(dst,'SHA256SUMS'),'w') as f:
     for it in c['items']: f.write(f"{it['sha256']}  {it['path']}\n")
 with open(os.path.join(dst,'LICENSES.md'),'w') as f:
-    f.write('# NOMAD Free Survival Library: licenses\n\nEvery item is a US government work, in the US public domain, or CC BY-SA 4.0 (Wikibooks; attribution = page history at the source link). Personal-use-only titles (Hesperian) are NOT in this pack.\n\n| Title | Author | Year | License | Source |\n|---|---|---|---|---|\n')
+    f.write('# Waypoint Free Survival Library: licenses\n\nEvery item is a US government work, in the US public domain, or CC BY-SA 4.0 (Wikibooks; attribution = page history at the source link). Personal-use-only titles (Hesperian) are NOT in this pack.\n\n| Title | Author | Year | License | Source |\n|---|---|---|---|---|\n')
     for it in c['items']: f.write(f"| {it['title']} | {it['author']} | {it['year']} | {it['license']} | {it.get('info_url') or it['source_url']} |\n")
 PY
 )

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared helpers for Project Nomad appliance scripts.
+# Shared helpers for Waypoint OS appliance scripts.
 NOMAD_DIR=/opt/project-nomad
 NOMAD_STORAGE=$NOMAD_DIR/storage
 NOMAD_STATE=/var/lib/nomad

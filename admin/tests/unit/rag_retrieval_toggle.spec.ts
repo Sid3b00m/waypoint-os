@@ -80,7 +80,7 @@ function makeFakes(
     },
   }
 
-  const nomadMdService = {
+  const waypointMdService = {
     async getSystemPrompt() {
       return opts.nomadMd ?? null
     },
@@ -122,7 +122,7 @@ function makeFakes(
   const service = new RagPipelineService(
     ollamaService as any,
     ragService as any,
-    nomadMdService as any,
+    waypointMdService as any,
     contextWindowService as any,
     tokenCalibration as any,
     relevanceJudge as any
@@ -155,7 +155,7 @@ test.group('buildPrompt | skipRetrieval', () => {
     assert.isFalse(systemContents(trace.messages).some((c) => c.includes('[Context 1')))
   })
 
-  test('still injects the default system prompt and NOMAD.md when disabled', async ({ assert }) => {
+  test('still injects the default system prompt and WAYPOINT.md when disabled', async ({ assert }) => {
     // Neither of these is RAG; turning retrieval off must not silently strip
     // the user's persistent instructions or the formatting prompt.
     const { service } = makeFakes({ nomadMd: 'Always answer in metric units.' })

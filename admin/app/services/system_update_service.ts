@@ -3,13 +3,13 @@ import { readFileSync, existsSync } from 'fs'
 import { writeFile } from 'fs/promises'
 import { join } from 'path'
 import KVStore from '#models/kv_store'
+import { isSafeVersionTag } from '#services/github_release_service'
+import { buildUpdateRequest } from '../utils/update_request.js'
+import type { SystemUpdateStatus } from '../../types/system.js'
 
-interface UpdateStatus {
-  stage: 'idle' | 'starting' | 'pulling' | 'pulled' | 'recreating' | 'complete' | 'error'
-  progress: number
-  message: string
-  timestamp: string
-}
+type UpdateStatus = SystemUpdateStatus
+
+export { buildUpdateRequest, type SystemUpdateRequest } from '../utils/update_request.js'
 
 export class SystemUpdateService {
   private static SHARED_DIR = '/app/update-shared'
@@ -19,11 +19,13 @@ export class SystemUpdateService {
 
   /**
    * Requests a system update by creating a request file that the sidecar will detect.
+   * The sidecar downloads the source of the tag from GitHub (Sid3b00m/waypoint-os), backs up
+   * the current setup, builds the new Command Center image on this machine and switches to it
+   * (rolling back if it does not come up healthy).
    *
-   * @param options.targetTag - Explicit Docker image tag to install (e.g. "v1.33.2").
-   *   When omitted, falls back to the cached `system.latestVersion` (manual-update
-   *   behavior). Auto-update passes an eligibility-vetted tag here, which may differ
-   *   from `system.latestVersion` when the newest release is a major bump.
+   * @param options.targetTag - Git tag to install (e.g. "v0.2.0"). When omitted, the tag found
+   *   by the last GitHub check (`system.latestTag`) is used. Auto-update passes an
+   *   eligibility-vetted tag here.
    * @param options.requester - Identifier recorded in the request file for auditing.
    */
   async requestUpdate(options?: {
@@ -39,26 +41,34 @@ export class SystemUpdateService {
         }
       }
 
-      // Determine the Docker image tag to install. Prefer an explicit caller-supplied
-      // tag; otherwise use the cached latest version.
       let targetTag = options?.targetTag
       if (!targetTag) {
-        const latestVersion = await KVStore.getValue('system.latestVersion')
-        targetTag = latestVersion ? `v${latestVersion}` : 'latest'
+        targetTag = ((await KVStore.getValue('system.latestTag')) as string | null) || undefined
+      }
+      if (!targetTag) {
+        const latestVersion = (await KVStore.getValue('system.latestVersion')) as string | null
+        if (latestVersion) targetTag = `v${latestVersion}`
+      }
+      if (!targetTag) {
+        return {
+          success: false,
+          message: 'No update found on GitHub yet. Use "Check again" first.',
+        }
+      }
+      if (!isSafeVersionTag(targetTag)) {
+        return { success: false, message: `Refusing to install "${targetTag}": not a version tag.` }
       }
 
-      const requestData = {
-        requested_at: new Date().toISOString(),
-        requester: options?.requester ?? 'admin-api',
-        target_tag: targetTag,
-      }
-
+      const requestData = buildUpdateRequest(targetTag, options?.requester ?? 'admin-api')
       await writeFile(SystemUpdateService.REQUEST_FILE, JSON.stringify(requestData, null, 2))
-      logger.info(`[SystemUpdateService]: System update requested (target tag: ${requestData.target_tag}) - sidecar will process shortly`)
+      logger.info(
+        `[SystemUpdateService]: System update requested (GitHub ${requestData.repo} tag ${requestData.target_tag}) - sidecar will process shortly`
+      )
 
       return {
         success: true,
-        message: 'System update initiated. The admin container will restart during the process.',
+        message:
+          'Update started. The new version is downloaded from GitHub and built on this machine; the Command Center restarts near the end.',
       }
     } catch (error) {
       logger.error({ err: error }, '[SystemUpdateService] Failed to request system update')

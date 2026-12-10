@@ -8,7 +8,7 @@ import { parseResponseStyle } from './sampler.js'
  * Resolves the user's Response Style (`ai.responseStyle`), cached.
  *
  * Same shape and same reasoning as the relevance-floor cache next door: read on
- * every chat turn, changed roughly never, and NOMAD's services are `@inject()`
+ * every chat turn, changed roughly never, and Waypoint's services are `@inject()`
  * but not registered as singletons, so caching on a service instance would give
  * a cache that lives and dies inside one request.
  *

@@ -1,12 +1,12 @@
 # Waypoint OS: installable ISO
 
 One script builds a bootable **Ubuntu 26.04 LTS** live/installer ISO. It installs the Waypoint OS
-platform (based on Project N.O.M.A.D. by Crosstalk Solutions) to disk and then sets the box up on its own at first boot. It is lean: just the OS, the
-Nomad management stack, GPU/SDR drivers and firmware, and the installer. Content (Wikipedia, the
+platform to disk and then sets the box up on its own at first boot. It is lean: just the OS, the
+management container stack, GPU/SDR drivers and firmware, and the installer. Content (Wikipedia, the
 survival library, AI models, maps) is **not** on the ISO. The box downloads it at first boot, or
 imports it from a USB drive labelled `NOMAD-DATA`.
 
-Unofficial. It is not an Ubuntu release and not an official Project N.O.M.A.D. release.
+Not an official Ubuntu release. License and attributions: [NOTICE](../NOTICE), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Build
 ```sh
@@ -39,9 +39,9 @@ GRUB uses the Waypoint theme (`branding/make-branding.py` -> `grub-bg.png`) when
 ## Command Center (http://box:8080)
 - **Home**: Waypoint OS tiles above the app grid: *Survival Library* (titles downloaded/imported, collections, link to Add Your Books), *Hardware* (GPU, driver package and whether it is loaded, Ollama variant, default model, SDRs), *Radio AI Gateway* (status, ham/business profile, preset, enable/disable, DTMF cheat sheet, license notice) and *First-boot setup* (step progress). Data comes from `/var/lib/nomad` mounted read-only at `/host/nomad-state`.
 - **Settings > Radio Gateway** (`/settings/radio`): profile, preset, call signs, PIN, ID interval, Ollama URL/model, overrides; shows the YAML it writes.
-- **Add Your Books** (`/library`): uploads, and the Books admin login behind a "Show" button.
-- **Settings > About Waypoint OS** (`/settings/about`): what Waypoint adds, credit to Crosstalk Solutions.
-- Write and secret endpoints (`PUT /api/radio/config`, `POST /api/radio/enable|disable`, `GET /api/waypoint/books-credentials`) refuse cross-site browser requests. The Command Center has no login (same as upstream), so anyone who can open it on the LAN can use them.
+- **Add Your Books** (`/library`): uploads, and a link to the Library, which opens as a read-only guest (browse, read, download).
+- **Settings > About Waypoint OS** (`/settings/about`): what Waypoint adds, license and NOTICE pointer.
+- Write and secret endpoints (`PUT /api/radio/config`, `POST /api/radio/enable|disable`) refuse cross-site browser requests. The Command Center has no login (same as upstream), so anyone who can open it on the LAN can use them.
 - Test without a VM: `sudo tests/devhost-dashboard.sh up` (fake host data, http://127.0.0.1:18081), `tests/dashboard-screenshots.sh <url> <outdir> <prefix>`.
 
 ## First boot (systemd, idempotent, also re-run every boot where noted)
@@ -52,7 +52,7 @@ GRUB uses the Waypoint theme (`branding/make-branding.py` -> `grub-bg.png`) when
 | `nomad-stack` | every boot | first time: random APP_KEY/DB passwords (`/etc/nomad/secrets.env`), renders `/opt/project-nomad/compose.yml`, `docker load`s the preloaded images, `compose up`, waits for health. Never deletes MySQL data. |
 | `nomad-content` (+ timer every 10 min until done) | until complete | USB import, then per the manifest: Kiwix + Wikipedia (`NOMAD_WIKIPEDIA`, default top-mini, about 330 MB), Books app + **random admin password**, survival library (`nomad-library-firstboot`), Ollama + model sized to VRAM/RAM. Downloads go through the Command Center's resumable, retrying queue. |
 | `nomad-library-firstboot` | until done | from `content-packs/survival-library`: about 587 MB download or USB pack, imported into Books |
-| `nomad-status` | always | status page **http://box:8099**: steps, packs, download progress, GPU/SDR, log tail. It **never** shows the Books admin password; that is only in the Command Center (`/library`, "Show Books admin login", read from `/etc/nomad/dashboard/books.env`, 0600) |
+| `nomad-status` | always | status page **http://box:8099**: steps, packs, download progress, GPU/SDR, log tail. It **never** shows the Books admin password, which is only in root-only `/etc/nomad/credentials.env` (0600) |
 | `nomad-sdr` | boot + udev hotplug | SDR inventory; starts/stops OpenWebRX+ on :8073 when an SDR is present |
 | `radio-ai-gateway` | **off** until enabled | configured in the Command Center (**Settings > Radio Gateway**, `/settings/radio`), which writes `/etc/radio-ai-gateway/config.yaml` and a `{"enabled":bool}` request to `/var/lib/nomad/radio/control.json`. `nomad-radio-ctl.path` runs `nomad-radio apply` (root), which starts/stops this unit. The gateway runs as the `nomad_radio_gateway` container (`/usr/lib/nomad/nomad-radio`); the image is built from `/opt/radio-ai-gateway` on first enable (needs internet once) or loaded from `NOMAD-DATA/images/radio-ai-gateway*.tar`. Speech models go to `/opt/project-nomad/storage/radio/models`. |
 
@@ -91,3 +91,14 @@ sudo tests/qemu-live-boot.sh artifacts/*.iso bios artifacts/test-run
 sudo tests/qemu-live-boot.sh artifacts/*.iso uefi artifacts/test-run
 sudo tests/qemu-autoinstall.sh artifacts/*.iso artifacts/test-run uefi online   # unattended install to qcow2, then first boot
 ```
+
+## Updating an installed box
+
+**Settings → Check for Updates** in the Command Center (or `sudo bash /opt/project-nomad/update_nomad.sh`) installs the newest release or version tag of [Sid3b00m/waypoint-os](https://github.com/Sid3b00m/waypoint-os) from GitHub:
+
+1. the updater sidecar (`nomad_updater`) backs up `compose.yml` and the image list to `/var/backups/waypoint-update/<date-time>/` and keeps the old Command Center image as `localhost/waypoint-os-admin:rollback-<date-time>`;
+2. it downloads `https://github.com/Sid3b00m/waypoint-os/archive/refs/tags/<tag>.tar.gz` and builds the `localhost/waypoint-os-*` images on the box (`pull_policy: never`, no registry);
+3. it switches the Command Center and the disk collector over and rolls back if the new Command Center isn't healthy within 10 minutes (the updater itself switches at the next stack start);
+4. the release's system files (`/usr/lib/nomad`, systemd units, tmpfiles, NetworkManager and modprobe settings) are staged in `/var/lib/nomad/update` and installed by `nomad-update-host.path`/`.service`, which backs up each replaced file to `/var/backups/waypoint-update/<date-time>/files` and only appends new keys to `/etc/nomad/nomad.conf`.
+
+Boxes installed before this updater existed need the new sidecar image once (a new ISO or the deploy bundle) before updates from GitHub work.

@@ -12,7 +12,7 @@ check(){ local page=$1 name=$2; shift 2; local html; html=$(cat "$OUT/$P-$name.h
   for want in "$@"; do grep -q -- "$want" <<<"$html" && echo "PASS $page contains \"$want\"" || { echo "FAIL $page missing \"$want\""; res=1; }; done; }
 check /home home 'Waypoint OS' 'data-testid="tile-library"' 'data-testid="tile-hardware"' 'data-testid="tile-radio"' 'data-testid="tile-firstboot"' '\*99' 'License required'
 check /settings/radio radio 'Radio AI Gateway' 'Station ID interval' 'Written to /etc/radio-ai-gateway/config.yaml' 'License required'
-check /library library 'Add Your Books' 'devhost-Sample-PW\|Books login: '
-check /settings/about about 'Crosstalk Solutions' 'Project N.O.M.A.D.'
+check /library library 'Add Your Books' 'books-guest-note'
+check /settings/about about 'Waypoint OS' 'NOTICE'
 rm -f "$OUT/$P"-*.html  # may contain the Books password
 exit $res

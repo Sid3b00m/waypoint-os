@@ -1,4 +1,3 @@
-import { Archive, Entry } from '@openzim/libzim'
 import * as cheerio from 'cheerio'
 import { HTML_SELECTORS_TO_REMOVE, NON_CONTENT_HEADING_PATTERNS } from '../../constants/zim_extraction.js'
 import { extractStructuredContent } from '../utils/zim_html.js'
@@ -7,35 +6,24 @@ import { ExtractZIMChunkingStrategy, ExtractZIMContentOptions, ZIMContentChunk, 
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { isValidZimFile } from '../utils/fs.js'
-import { hasResumeCursor, openZimBatchRange } from '../utils/zim_batch_resume.js'
+import { UnrecoverableError } from 'bullmq'
+import { hasResumeCursor } from '../utils/zim_batch_resume.js'
+import { runZimHelper, ZimHelperError, type ZimMetadataKey } from '../utils/zim_helper.js'
 
-// How often a legacy from-the-start scan yields so BullMQ can renew its lock.
-// The seek path does not need this; the scan is only for jobs queued before a
-// dirent cursor existed.
-const LEGACY_SCAN_YIELD_EVERY = 2000
+// ZIM entries are read by the separate GPL-3.0 zim-helper program (see /zim-helper and
+// app/utils/zim_helper.ts). This service only receives article HTML over a pipe and does the
+// cleaning and chunking, so libzim is never loaded into the Command Center process.
 
 export class ZIMExtractionService {
 
-    private extractArchiveMetadata(archive: Archive): ZIMArchiveMetadata {
-        try {
-            return {
-                title: archive.getMetadata('Title') || archive.getMetadata('Name') || 'Unknown',
-                creator: archive.getMetadata('Creator') || 'Unknown',
-                publisher: archive.getMetadata('Publisher') || 'Unknown',
-                date: archive.getMetadata('Date') || 'Unknown',
-                language: archive.getMetadata('Language') || 'Unknown',
-                description: archive.getMetadata('Description') || '',
-            }
-        } catch (error) {
-            logger.warn('[ZIMExtractionService]: Could not extract all metadata, using defaults', error)
-            return {
-                title: 'Unknown',
-                creator: 'Unknown',
-                publisher: 'Unknown',
-                date: 'Unknown',
-                language: 'Unknown',
-                description: '',
-            }
+    private extractArchiveMetadata(meta: Partial<Record<ZimMetadataKey, string>>): ZIMArchiveMetadata {
+        return {
+            title: meta.Title || meta.Name || 'Unknown',
+            creator: meta.Creator || 'Unknown',
+            publisher: meta.Publisher || 'Unknown',
+            date: meta.Date || 'Unknown',
+            language: meta.Language || 'Unknown',
+            description: meta.Description || '',
         }
     }
 
@@ -69,20 +57,7 @@ export class ZIMExtractionService {
                 throw new Error(`ZIM file is invalid or corrupted: ${filePath}`)
             }
 
-            const archive = new Archive(filePath)
-
-            // Extract archive-level metadata once
-            const archiveMetadata = this.extractArchiveMetadata(archive)
-            logger.info(`[ZIMExtractionService]: Archive metadata - Title: ${archiveMetadata.title}, Language: ${archiveMetadata.language}`)
-
-            let articlesProcessed = 0
-            let articlesSkipped = 0
-            let legacyEntriesVisited = 0
-            let direntsConsumed = 0
-            const processedPaths = new Set<string>()
-            const toReturn: ZIMContentChunk[] = []
-
-            // resumeAtDirent seeks with iterByPath().offset(). startOffset recounts
+            // resumeAtDirent seeks to a dirent offset. startOffset recounts articles
             // from the first dirent and is only the fallback when no cursor was stored.
             const startOffset = opts.startOffset || 0
             const batchSize = opts.batchSize || (opts.maxArticles || Infinity)
@@ -96,92 +71,89 @@ export class ZIMExtractionService {
                 )
             }
 
-            const entries = openZimBatchRange(archive, resumeAtDirent)
-            for (const entry of entries) {
-                // Legacy recount. Yield periodically: this loop is synchronous
-                // native calls, and a blocked event loop cannot renew the BullMQ lock.
-                if (resumeAtDirent === undefined && articlesSkipped < startOffset) {
-                    direntsConsumed++
-                    legacyEntriesVisited++
-                    if (legacyEntriesVisited % LEGACY_SCAN_YIELD_EVERY === 0) {
-                        await new Promise((resolve) => setImmediate(resolve))
+            const args = ['articles', filePath]
+            if (resumeAtDirent !== undefined) args.push('--resume-at', String(resumeAtDirent))
+            else if (startOffset > 0) args.push('--skip-articles', String(startOffset))
+            if (Number.isFinite(batchSize)) args.push('--limit', String(batchSize))
+
+            let archiveMetadata: ZIMArchiveMetadata = this.extractArchiveMetadata({})
+            let totalArticles = 0
+            let articlesProcessed = 0
+            let direntsConsumed = 0
+            const toReturn: ZIMContentChunk[] = []
+
+            try {
+                for await (const line of runZimHelper(args)) {
+                    if (line.type === 'archive') {
+                        archiveMetadata = this.extractArchiveMetadata(line.metadata)
+                        totalArticles = line.articleCount
+                        logger.info(`[ZIMExtractionService]: Archive metadata - Title: ${archiveMetadata.title}, Language: ${archiveMetadata.language}`)
+                        continue
                     }
-                    if (this.isArticleEntry(entry) && !processedPaths.has(entry.path)) {
-                        articlesSkipped++
+                    if (line.type === 'end') {
+                        direntsConsumed = line.direntsConsumed
+                        continue
                     }
-                    continue
+                    if (line.type !== 'article') continue
+
+                    const html = this.getCleanedHTMLString(line.html)
+
+                    const strategy = opts.strategy || this.chooseChunkingStrategy(html);
+                    logger.debug(`[ZIMExtractionService]: Chosen chunking strategy for path ${line.path}: ${strategy}`)
+
+                    // Generate a unique document ID. All chunks from same article will share it
+                    const documentId = randomUUID()
+                    const articleTitle = line.title || line.path
+
+                    let chunks: ZIMContentChunk[]
+
+                    if (strategy === 'structured') {
+                        const structured = extractStructuredContent(html)
+                        chunks = structured.sections.map(s => ({
+                            text: s.text,
+                            articleTitle,
+                            articlePath: line.path,
+                            sectionTitle: s.heading,
+                            fullTitle: `${articleTitle} - ${s.heading}`,
+                            hierarchy: `${articleTitle} > ${s.heading}`,
+                            sectionLevel: s.level,
+                            documentId,
+                            archiveMetadata,
+                            strategy,
+                        }))
+                    } else {
+                        // Simple strategy - entire article as one chunk
+                        const text = this.extractTextFromHTML(html) || ''
+                        chunks = [{
+                            text,
+                            articleTitle,
+                            articlePath: line.path,
+                            sectionTitle: articleTitle, // Same as article for simple strategy
+                            fullTitle: articleTitle,
+                            hierarchy: articleTitle,
+                            documentId,
+                            archiveMetadata,
+                            strategy,
+                        }]
+                    }
+
+                    logger.debug(`Extracted ${chunks.length} chunks from article at path: ${line.path} using strategy: ${strategy}`)
+
+                    const nonEmptyChunks = chunks.filter(c => c.text.trim().length > 0)
+                    logger.debug(`After filtering empty chunks, ${nonEmptyChunks.length} chunks remain for article at path: ${line.path}`)
+                    toReturn.push(...nonEmptyChunks)
+                    articlesProcessed++
+
+                    if (opts.onProgress) {
+                        opts.onProgress(articlesProcessed, totalArticles)
+                    }
                 }
-
-                if (articlesProcessed >= batchSize) {
-                    break
+            } catch (error) {
+                // A cursor past the end means the file changed under the job; retrying cannot fix that.
+                if (error instanceof ZimHelperError && error.code === 'cursor_past_end') {
+                    throw new UnrecoverableError(error.message)
                 }
-
-                direntsConsumed++
-
-                if (!this.isArticleEntry(entry)) {
-                    logger.debug(`[ZIMExtractionService]: Skipping non-article entry at path: ${entry.path}`)
-                    continue
-                }
-
-                if (processedPaths.has(entry.path)) {
-                    logger.debug(`[ZIMExtractionService]: Skipping duplicate entry at path: ${entry.path}`)
-                    continue
-                }
-                processedPaths.add(entry.path)
-
-                const item = entry.item
-                const blob = item.data
-                const html = this.getCleanedHTMLString(blob.data)
-
-                const strategy = opts.strategy || this.chooseChunkingStrategy(html);
-                logger.debug(`[ZIMExtractionService]: Chosen chunking strategy for path ${entry.path}: ${strategy}`)
-
-                // Generate a unique document ID. All chunks from same article will share it
-                const documentId = randomUUID()
-                const articleTitle = entry.title || entry.path
-
-                let chunks: ZIMContentChunk[]
-
-                if (strategy === 'structured') {
-                    const structured = extractStructuredContent(html)
-                    chunks = structured.sections.map(s => ({
-                        text: s.text,
-                        articleTitle,
-                        articlePath: entry.path,
-                        sectionTitle: s.heading,
-                        fullTitle: `${articleTitle} - ${s.heading}`,
-                        hierarchy: `${articleTitle} > ${s.heading}`,
-                        sectionLevel: s.level,
-                        documentId,
-                        archiveMetadata,
-                        strategy,
-                    }))
-                } else {
-                    // Simple strategy - entire article as one chunk
-                    const text = this.extractTextFromHTML(html) || ''
-                    chunks = [{
-                        text,
-                        articleTitle,
-                        articlePath: entry.path,
-                        sectionTitle: articleTitle, // Same as article for simple strategy
-                        fullTitle: articleTitle,
-                        hierarchy: articleTitle,
-                        documentId,
-                        archiveMetadata,
-                        strategy,
-                    }]
-                }
-
-                logger.debug(`Extracted ${chunks.length} chunks from article at path: ${entry.path} using strategy: ${strategy}`)
-
-                const nonEmptyChunks = chunks.filter(c => c.text.trim().length > 0)
-                logger.debug(`After filtering empty chunks, ${nonEmptyChunks.length} chunks remain for article at path: ${entry.path}`)
-                toReturn.push(...nonEmptyChunks)
-                articlesProcessed++
-
-                if (opts.onProgress) {
-                    opts.onProgress(articlesProcessed, archive.articleCount)
-                }
+                throw error
             }
 
             logger.info(`[ZIMExtractionService]: Completed processing ZIM file. Total articles processed: ${articlesProcessed}`)
@@ -195,7 +167,7 @@ export class ZIMExtractionService {
             const nextDirent = (resumeAtDirent ?? 0) + direntsConsumed
             return {
                 chunks: toReturn,
-                totalArticles: archive.articleCount,
+                totalArticles,
                 articlesProcessed,
                 resumeAtDirent: nextDirent > 0 ? nextDirent : undefined,
             }
@@ -219,8 +191,7 @@ export class ZIMExtractionService {
         return this.hasStructuredHeadings(html) ? 'structured' : 'simple';
     }
 
-    private getCleanedHTMLString(buff: Buffer<ArrayBufferLike>): string {
-        const rawString = buff.toString('utf-8');
+    private getCleanedHTMLString(rawString: string): string {
         const $ = cheerio.load(rawString);
 
         HTML_SELECTORS_TO_REMOVE.forEach((selector) => {
@@ -284,18 +255,5 @@ export class ZIMExtractionService {
 
         // Require at least 2 sections with substantial content
         return sectionsWithContent >= 2;
-    }
-
-    private isArticleEntry(entry: Entry): boolean {
-        try {
-            if (entry.isRedirect) return false;
-
-            const item = entry.item;
-            const mimeType = item.mimetype;
-
-            return mimeType === 'text/html' || mimeType === 'application/xhtml+xml';
-        } catch {
-            return false;
-        }
     }
 }

@@ -3,7 +3,7 @@
  * suggested defaults — the actual set of usable tags is open-ended, since
  * `collection` is a free-form string and getKnowledgeCollections() returns
  * whatever's actually in use (see RagService). Kept general-purpose rather
- * than survival-specific so NOMAD's Knowledge Base reads well for home-lab,
+ * than survival-specific so Waypoint's Knowledge Base reads well for home-lab,
  * reference, and everyday use too.
  */
 export const KB_COLLECTIONS = [
@@ -25,7 +25,7 @@ export type KbCollection = (typeof KB_COLLECTIONS)[number]
  * Reserved collection tag for the developer evaluation corpus (`ace eval:*`).
  *
  * The eval fixtures live in the same Qdrant collection as everything else —
- * NOMAD "collections" are a payload tag, not separate Qdrant collections — so
+ * Waypoint "collections" are a payload tag, not separate Qdrant collections — so
  * this tag is what keeps them out of the user's Knowledge Base UI and out of
  * ordinary chat retrieval. Every read path that enumerates user content filters
  * it out, and `sanitizeCollectionName` refuses to mint it, so a user cannot

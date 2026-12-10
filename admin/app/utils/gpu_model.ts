@@ -1,4 +1,4 @@
-/** GPU vendors named by the acceleration paths NOMAD actually ships. */
+/** GPU vendors named by the acceleration paths Waypoint actually ships. */
 export type GpuVendorKey = 'nvidia' | 'amd' | 'intel'
 
 /**
@@ -21,9 +21,9 @@ export function classifyGpuVendor(vendor: string | null | undefined): GpuVendorK
 }
 
 /**
- * The GPU vendor on this box that NOMAD has no acceleration path for, if any.
+ * The GPU vendor on this box that Waypoint has no acceleration path for, if any.
  *
- * NOMAD accelerates Ollama over CUDA (NVIDIA) or ROCm (AMD) and nothing else, so
+ * Waypoint accelerates Ollama over CUDA (NVIDIA) or ROCm (AMD) and nothing else, so
  * a box whose only visible controller is an Intel iGPU can never run inference
  * on it — Ollama has no Intel backend. Returning null when an NVIDIA or AMD
  * controller is present keeps hybrid laptops (Intel iGPU + NVIDIA dGPU) on the

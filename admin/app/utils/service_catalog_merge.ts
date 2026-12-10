@@ -22,7 +22,7 @@
  */
 
 /** `{ "8080/tcp": [{ "HostPort": "8090" }] }` keyed by container port. */
-type PortBindings = Record<string, Array<{ HostPort?: string }> | undefined>
+type PortBindings = Record<string, Array<{ HostPort?: string; HostIp?: string }> | undefined>
 
 /**
  * `services.container_config` is a MySQL **json** column, so the driver hands back
@@ -92,6 +92,11 @@ export function mergeContainerConfigPreservingHostPorts<T extends string | null>
 
     const catalogPort = Array.isArray(catalogList) ? catalogList[0]?.HostPort : undefined
     if (catalogPort === undefined || String(catalogPort) === String(livePort)) continue
+    // A loopback-only binding is internal plumbing (e.g. Calibre-Web behind the Books guest
+    // proxy), not the app's public port, so the catalog wins: keeping the old public host port
+    // would collide with the proxy that now owns it.
+    const catalogHostIp = Array.isArray(catalogList) ? catalogList[0]?.HostIp : undefined
+    if (catalogHostIp === '127.0.0.1' || catalogHostIp === '::1') continue
 
     catalogBindings[containerPort] = [{ ...(Array.isArray(catalogList) ? catalogList[0] : {}), HostPort: String(livePort) }]
     changed = true

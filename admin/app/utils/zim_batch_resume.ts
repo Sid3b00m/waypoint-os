@@ -1,37 +1,12 @@
 /**
  * Resume cursor for batched ZIM extraction.
  *
- * The cursor is how many dirents `iterByPath()` has already finished. That
- * range does not start at `entry.index` (user entries begin at the 'C'
- * namespace), and `findByPath` is a prefix search that usually returns only
- * the article just embedded. `offset(cursor, size)` seeks within the range.
+ * The cursor is how many dirents the path-ordered walk has already finished. That
+ * range does not start at `entry.index` (user entries begin at the 'C' namespace).
+ * The seek itself happens in the separate zim-helper program (`articles --resume-at N`),
+ * which reports a cursor past the end as the `cursor_past_end` error.
  */
-
-import { UnrecoverableError } from 'bullmq'
-
-export type SeekableEntryRange<T> = Iterable<T> & {
-  size: number
-  offset(start: number, maxResults: number): Iterable<T>
-}
 
 export function hasResumeCursor(cursor: number | undefined): cursor is number {
   return typeof cursor === 'number' && Number.isInteger(cursor) && cursor > 0
-}
-
-export function openZimBatchRange<T>(
-  archive: { iterByPath(): SeekableEntryRange<T> },
-  resumeAtDirent?: number
-): Iterable<T> {
-  const range = archive.iterByPath()
-  if (!hasResumeCursor(resumeAtDirent)) return range
-  // An empty seek at a valid cursor is a normal end. A cursor past the end
-  // means the file changed under the job, and retrying cannot fix that.
-  if (resumeAtDirent > range.size) {
-    throw new UnrecoverableError(
-      `ZIM resume cursor ${resumeAtDirent} is past the end of the archive (${range.size} entries); the file changed since the last batch`
-    )
-  }
-  // `size` reaches the end of the range. libzim takes a signed 32-bit
-  // maxResults, and a real archive's entry count fits in that.
-  return range.offset(resumeAtDirent, range.size)
 }
