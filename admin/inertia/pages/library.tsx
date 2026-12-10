@@ -197,7 +197,7 @@ export default function LibraryPage(props: { library: LibraryStatus }) {
             <h2 className="font-semibold mb-2">Bundled book packs</h2>
             <ul className="text-sm space-y-1">
               {status.packs.map((p) => (
-                <li key={p.id} className="flex justify-between gap-4">
+                <li key={p.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1">
                   <span>{p.name}{p.version ? ` (${p.version})` : ''}: {p.count} books, {formatBytes(p.total_bytes)}</span>
                   <span className={p.imported ? 'text-desert-green' : 'text-text-muted'}>{p.imported ? 'Imported' : 'Not imported yet'}</span>
                 </li>
