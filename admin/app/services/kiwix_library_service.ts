@@ -1,10 +1,10 @@
 import { XMLBuilder, XMLParser } from 'fast-xml-parser'
 import { readFile, writeFile, rename, readdir } from 'fs/promises'
 import { join } from 'path'
-import { Archive } from '@openzim/libzim'
 import { KIWIX_LIBRARY_XML_PATH, ZIM_STORAGE_PATH, ensureDirectoryExists, isValidZimFile } from '../utils/fs.js'
 import logger from '@adonisjs/core/services/logger'
 import { randomUUID } from 'node:crypto'
+import { readZimMetadata } from '../utils/zim_helper.js'
 
 const CONTAINER_DATA_PATH = '/data'
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -60,52 +60,29 @@ export class KiwixLibraryService {
         logger.warn(`[KiwixLibraryService] Skipping invalid/corrupted ZIM file: ${zimFilePath}`)
         return null
       }
-      const archive = new Archive(zimFilePath)
-
-      const getMeta = (key: string): string | undefined => {
-        try {
-          return archive.getMetadata(key) || undefined
-        } catch {
-          return undefined
-        }
-      }
-
-      let favicon: string | undefined
-      let faviconMimeType: string | undefined
-      try {
-        if (archive.illustrationSizes.size > 0) {
-          const size = archive.illustrationSizes.has(48)
-            ? 48
-            : ([...archive.illustrationSizes][0] as number)
-          const item = archive.getIllustrationItem(size)
-          favicon = item.data.data.toString('base64')
-          faviconMimeType = item.mimetype || undefined
-        }
-      } catch {
-        // ZIM has no illustration — that's fine
-      }
-
-      const rawFilesize =
-        typeof archive.filesize === 'bigint' ? Number(archive.filesize) : archive.filesize
+      // libzim (GPL-3.0) runs in the separate zim-helper program, never in this process.
+      const zim = await readZimMetadata(zimFilePath)
+      const meta = zim.metadata
 
       return {
-        id: archive.uuid || undefined,
-        title: getMeta('Title'),
-        description: getMeta('Description'),
-        language: getMeta('Language'),
-        creator: getMeta('Creator'),
-        publisher: getMeta('Publisher'),
-        name: getMeta('Name'),
-        flavour: getMeta('Flavour'),
-        tags: getMeta('Tags'),
-        date: getMeta('Date'),
-        articleCount: archive.articleCount,
-        mediaCount: archive.mediaCount,
-        size: Math.floor(rawFilesize / 1024),
-        favicon,
-        faviconMimeType,
+        id: zim.uuid || undefined,
+        title: meta.Title,
+        description: meta.Description,
+        language: meta.Language,
+        creator: meta.Creator,
+        publisher: meta.Publisher,
+        name: meta.Name,
+        flavour: meta.Flavour,
+        tags: meta.Tags,
+        date: meta.Date,
+        articleCount: zim.articleCount,
+        mediaCount: zim.mediaCount,
+        size: Math.floor((zim.filesize || 0) / 1024),
+        favicon: zim.illustration?.data,
+        faviconMimeType: zim.illustration?.mimetype || undefined,
       }
-    } catch {
+    } catch (error) {
+      logger.warn(`[KiwixLibraryService] Could not read ZIM metadata for ${zimFilePath}: ${(error as Error).message}`)
       return null
     }
   }

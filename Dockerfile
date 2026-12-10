@@ -26,6 +26,15 @@ WORKDIR /app
 ADD admin/package.json admin/package-lock.json ./
 RUN npm ci --omit=dev
 
+# ZIM helper stage: the separate GPL-3.0 program that reads ZIM files with libzim
+# (see zim-helper/README.md). Built on its own and copied in as a separate program;
+# the Apache-2.0 Command Center only talks to it over a pipe.
+FROM base AS zim-helper
+WORKDIR /zim-helper
+ADD zim-helper/package.json zim-helper/package-lock.json ./
+RUN npm ci --omit=dev
+ADD zim-helper/zim-helper.mjs zim-helper/LICENSE zim-helper/README.md ./
+
 # Build stage
 FROM base AS build
 WORKDIR /app
@@ -98,6 +107,7 @@ ENV CREATOR_PACKS_APP_KEY=$CREATOR_PACKS_APP_KEY
 WORKDIR /app
 COPY --from=production-deps /app/node_modules /app/node_modules
 COPY --from=build /app/build /app
+COPY --from=zim-helper /zim-helper /app/zim-helper
 # Generate version.json from the VERSION build-arg so the image tag is the
 # single source of truth (previously copied root package.json, which drifted
 # from the tag when semantic-release did not commit the bump back).

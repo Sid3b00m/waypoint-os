@@ -124,7 +124,7 @@ export async function getFileStatsIfExists(
 
 /**
  * Validates that a file has the ZIM magic number (0x44D495A).
- * Must be called before passing a file to @openzim/libzim Archive,
+ * Must be called before handing a file to libzim (the zim-helper program),
  * because a corrupted ZIM causes a native C++ abort that cannot be
  * caught by JS try/catch.
  */
