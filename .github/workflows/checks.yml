@@ -1,0 +1,53 @@
+name: Checks
+
+# Fast checks that need no ISO build, GPU, or radio hardware.
+# Only checks that pass on main today are included, so a red run means a new problem.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.23.5'
+          cache: 'npm'
+          cache-dependency-path: admin/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: ./admin
+      - run: npm run typecheck
+        working-directory: ./admin
+
+  shell-and-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Shell syntax check
+        run: |
+          fail=0
+          for f in $(git ls-files '*.sh'); do bash -n "$f" || fail=1; done
+          exit $fail
+
+      - name: ShellCheck (errors only)
+        run: shellcheck --severity=error $(git ls-files '*.sh')
+
+      - name: Hardware detection tests
+        run: python3 iso/hwdetect/tests/test_hwdetect.py
+
+      - name: Survival library pack tests
+        run: python3 -m unittest discover -s content-packs/survival-library/tests
+
+      - name: Collection JSON is valid
+        run: |
+          for f in collections/*.json content-packs/survival-library/*.json; do
+            python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f" || exit 1
+          done
