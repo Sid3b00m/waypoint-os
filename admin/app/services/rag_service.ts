@@ -32,7 +32,7 @@ import KbRatioRegistry from '#models/kb_ratio_registry'
 import { decideWarnings } from '../utils/kb_warning_decision.js'
 import type { FileWarning, FileWarningsResult, RetrievalFloorStats, RetrievalStages, StoredFileInfo } from '../../types/rag.js'
 import { applyRelevanceFloor } from '../utils/misc.js'
-import { KB_EVAL_COLLECTION } from '../../constants/kb_collections.js'
+import { KB_EVAL_COLLECTION, LIBRARY_RAG_COLLECTION } from '../../constants/kb_collections.js'
 import { UnrecoverableError } from 'bullmq'
 
 /**
@@ -42,7 +42,9 @@ import { UnrecoverableError } from 'bullmq'
  * broken files in the KB UI and skew the ingest-health warnings.
  */
 const EXCLUDE_EVAL_FILTER = {
-  must_not: [{ key: 'collection', match: { value: KB_EVAL_COLLECTION } }],
+  // The library collection is managed from the Library page, not the Knowledge Base file list
+  // (its sources are library book paths, not uploaded files).
+  must_not: [{ key: 'collection', match: { any: [KB_EVAL_COLLECTION, LIBRARY_RAG_COLLECTION] } }],
 }
 import type { KbIngestStateValue } from '../../types/kb_ingest_state.js'
 import { ZIMExtractionService } from './zim_extraction_service.js'
@@ -1037,6 +1039,7 @@ export class RagService {
       )
 
       // Perform semantic search with a higher limit to enable reranking
+      const libraryAi = (await KVStore.getValue('library.aiIndex')) === true
       const searchLimit = limit * 3 // Get more results for reranking
       logger.debug(
         `[RAG] Searching for top ${searchLimit} semantic matches (threshold: ${scoreThreshold})`
@@ -1051,7 +1054,13 @@ export class RagService {
           // Denylist, not allowlist: a point with no `active` field at all
           // (not yet backfilled) must still be found by default. Search
           // correctness must never depend on the backfill's timing.
-          must_not: [{ key: 'active', match: { value: false } }],
+          must_not: [
+            { key: 'active', match: { value: false } },
+            // Library books are searched only while the owner has turned library AI on.
+            ...(!collection && !libraryAi
+              ? [{ key: 'collection', match: { value: LIBRARY_RAG_COLLECTION } }]
+              : []),
+          ],
           ...(collection ? { must: [{ key: 'collection', match: { value: collection } }] } : {}),
         },
       })
@@ -1078,6 +1087,8 @@ export class RagService {
         // carries no equivalent embedded metadata.
         archive_title: result.payload?.archive_title as string | undefined,
         archive_date: result.payload?.archive_date as string | undefined,
+        // Library books (opt-in library RAG): page for PDFs, so answers can cite book + page.
+        page: result.payload?.page as number | undefined,
       }))
 
       const rerankedResults = this.rerankResults(resultsWithMetadata, keywords, query)
@@ -1166,6 +1177,7 @@ export class RagService {
           // Citation metadata (#1179)
           archive_title: result.archive_title,
           archive_date: result.archive_date,
+          page: result.page,
         },
       }))
     } catch (error) {
@@ -2339,6 +2351,10 @@ export class RagService {
    * Unlike deleteFileBySource(), this does NOT touch the file on disk — used
    * by reembedAll() where the file must remain so it can be re-ingested.
    */
+  public async deletePointsBySource(source: string): Promise<void> {
+    await this._deletePointsBySources([source])
+  }
+
   private async _deletePointsBySource(source: string): Promise<void> {
     await this._deletePointsBySources([source])
   }

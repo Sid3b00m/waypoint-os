@@ -43,6 +43,7 @@ export type RAGResult = {
   source?: string
   archive_title?: string
   archive_date?: string
+  page?: number
 }
 
 export type RerankedRAGResult = Omit<RAGResult, 'keywords'> & {
