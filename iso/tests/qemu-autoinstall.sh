@@ -26,7 +26,7 @@ for fw in ${BOOT_FW:-$FW}; do
     -netdev user,id=n0,restrict=$restrict,hostfwd=tcp:127.0.0.1:18080-:8080,hostfwd=tcp:127.0.0.1:18090-:8099,hostfwd=tcp:127.0.0.1:12222-:22 \
     -device virtio-net-pci,netdev=n0 </dev/null & QPID=$!
   res=0
-  wait_log "$LOG" "Linux version 7\.0|hostname=nomad|Waypoint OS \(Ubuntu 26.04\)" 120 && echo "PASS[$fw] installed kernel booted" || { echo "FAIL[$fw] boot"; res=1; }
+  wait_log "$LOG" "Linux version 7\.0|hostname=(waypoint|nomad)|Waypoint OS \(Ubuntu 26.04\)" 120 && echo "PASS[$fw] installed kernel booted" || { echo "FAIL[$fw] boot"; res=1; }
   wait_log "$LOG" "login:" 300 && echo "PASS[$fw] reached login prompt" || { echo "FAIL[$fw] no login prompt"; res=1; }
   for i in $(seq 1 120); do curl -fsS -m 5 http://127.0.0.1:18090/status.json -o "$OUT/status-$fw.json" 2>/dev/null && \
      python3 -c "import json,sys;d=json.load(open('$OUT/status-$fw.json'));sys.exit(0 if d['steps'].get('stack',{}).get('state') in ('done','failed') else 1)" && break; sleep 10; done

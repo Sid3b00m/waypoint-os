@@ -47,7 +47,7 @@ GRUB uses the Waypoint theme (`branding/make-branding.py` -> `grub-bg.png`) when
 ## First boot (systemd, idempotent, also re-run every boot where noted)
 | Unit | When | Does |
 |---|---|---|
-| `nomad-identity` | once | machine-id, SSH host keys, hostname `nomad-xxxx` (mDNS `nomad-xxxx.local`) |
+| `nomad-identity` | once | machine-id, SSH host keys, hostname `waypoint-xxxx` (mDNS `waypoint-xxxx.local`) |
 | `nomad-hwdetect` | every boot | GPU detect, then driver from the offline pool (internet fallback in `nomad-gpu-online`), Container Toolkit, kernel params, admin GPU markers, one guarded reboot if a driver swap needs it. SDR detect. |
 | `nomad-stack` | every boot | first time: random APP_KEY/DB passwords (`/etc/nomad/secrets.env`), renders `/opt/project-nomad/compose.yml`, `docker load`s the preloaded images, `compose up`, waits for health. Never deletes MySQL data. |
 | `nomad-content` (+ timer every 10 min until done) | until complete | USB import, then per the manifest: Kiwix + Wikipedia (`NOMAD_WIKIPEDIA`, default top-mini, about 330 MB), Books app + **random admin password**, survival library (`nomad-library-firstboot`), Ollama + model sized to VRAM/RAM. Downloads go through the Command Center's resumable, retrying queue. |

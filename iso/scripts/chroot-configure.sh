@@ -3,7 +3,7 @@
 set -euo pipefail
 source /tmp/build.env
 export DEBIAN_FRONTEND=noninteractive
-echo nomad > /etc/hostname
+echo waypoint > /etc/hostname
 printf '127.0.0.1\tlocalhost\n127.0.1.1\tnomad\n::1\tlocalhost ip6-localhost ip6-loopback\n' > /etc/hosts
 # apt sources: deb822 with keyrings that exist on the target
 rm -f /etc/apt/sources.list
