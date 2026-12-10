@@ -1,5 +1,5 @@
 import { ContextWindowService } from '#services/context_window_service'
-import { NomadMdService } from '#services/nomad_md_service'
+import { WaypointMdService } from '#services/waypoint_md_service'
 import { OllamaService } from '#services/ollama_service'
 import { RagService } from '#services/rag_service'
 import { RelevanceJudgeService } from '#services/relevance_judge_service'
@@ -42,7 +42,7 @@ export class RagPipelineService {
   constructor(
     private ollamaService: OllamaService,
     private ragService: RagService,
-    private nomadMdService: NomadMdService,
+    private waypointMdService: WaypointMdService,
     private contextWindowService: ContextWindowService,
     private tokenCalibration: TokenCalibrationService,
     private relevanceJudge: RelevanceJudgeService
@@ -73,13 +73,13 @@ export class RagPipelineService {
       systemBlocks.push({ role: 'system', content: SYSTEM_PROMPTS.default })
     }
 
-    // The user-managed NOMAD.md goes in front of the formatting prompt so the
+    // The user-managed WAYPOINT.md goes in front of the formatting prompt so the
     // user's persistent instructions take precedence. Skipped in evals, where a
-    // developer's personal NOMAD.md would silently skew every score.
-    if (!opts.skipNomadMd) {
-      const nomadPrompt = await this.nomadMdService.getSystemPrompt()
+    // developer's personal WAYPOINT.md would silently skew every score.
+    if (!opts.skipWaypointMd) {
+      const nomadPrompt = await this.waypointMdService.getSystemPrompt()
       if (nomadPrompt) {
-        logger.debug('[RagPipeline] Injecting NOMAD.md system prompt')
+        logger.debug('[RagPipeline] Injecting WAYPOINT.md system prompt')
         systemBlocks.unshift({ role: 'system', content: nomadPrompt })
       }
     }

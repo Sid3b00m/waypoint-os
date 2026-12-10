@@ -8,7 +8,7 @@ hardware: hardware/baofeng-aioc.yaml  # baofeng-aioc | baofeng-digirig | cm108-g
 station:
   callsign: N0CALL                    # ham: your call sign. business: the call sign on the FCC license
   control_operator: N0CALL            # ham: licensed operator responsible for the station
-  assistant_name: "Nomad radio assistant"
+  assistant_name: "Waypoint radio assistant"
   # company_name: "Acme Logistics"    # business profile
   # greeting: "{company_name} radio assistant on."
 

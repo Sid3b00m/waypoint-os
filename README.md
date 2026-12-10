@@ -6,10 +6,9 @@ you can add your own books to, a local AI assistant, maps, SDR receivers and an 
 gateway. Install it, plug in a network cable once, and it sets itself up.
 
 > **License and credit.** Waypoint OS is Apache-2.0, copyright Ryan Phillips and Waypoint OS
-> contributors. It is a derivative of an Apache-2.0 project by Crosstalk Solutions, LLC (upstream
-> history is kept in this repo); the required attribution and trademark notice are in [NOTICE](NOTICE).
-> Waypoint OS is not affiliated with or endorsed by Crosstalk Solutions. Third-party licenses:
-> [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+> contributors. It is a derivative of an Apache-2.0 upstream project (its history is kept in this
+> repo); the attribution and trademark notices that license requires are in [NOTICE](NOTICE).
+> Third-party licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## What Waypoint OS adds to the upstream Command Center
 | Area | What | Where |

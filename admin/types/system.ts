@@ -28,7 +28,7 @@ export type SystemInformationResponse = {
   cpu: Systeminformation.CpuData
   mem: Systeminformation.MemData
   os: Systeminformation.OsData
-  disk: NomadDiskInfo[]
+  disk: WaypointDiskInfo[]
   currentLoad: Systeminformation.CurrentLoadData
   fsSize: Systeminformation.FsSizeData[]
   uptime: Systeminformation.TimeData
@@ -54,7 +54,7 @@ export type LSBlockDevice = {
   children?: LSBlockDevice[]
 }
 
-export type NomadDiskInfoRaw = {
+export type WaypointDiskInfoRaw = {
   diskLayout: {
     blockdevices: LSBlockDevice[]
   }
@@ -68,7 +68,7 @@ export type NomadDiskInfoRaw = {
   }[]
 }
 
-export type NomadDiskInfo = {
+export type WaypointDiskInfo = {
   name: string
   model: string
   vendor: string

@@ -6,7 +6,7 @@ Data tables live in ./data (see README in iso/). Every decision is a lookup, not
   * NVIDIA branch support: data/nvidia-ids.tsv, generated from the Modaliases field of Ubuntu's
     nvidia-driver-* packages (the same data ubuntu-drivers uses).
   * NVIDIA/AMD/Intel generation names: range tables (display, and AMD gfx when KFD is absent).
-  * AMD ROCm eligibility: the ollama:rocm allowlist + HSA overrides used by the Nomad admin.
+  * AMD ROCm eligibility: the ollama:rocm allowlist + HSA overrides used by the Waypoint admin.
 """
 from __future__ import annotations
 import json, os, re
@@ -49,7 +49,7 @@ NV_ARCH = load_ranges("nvidia-arch.tsv")
 AMD = load_ranges("amd-gpus.tsv")
 INTEL = load_ranges("intel-gpus.tsv")
 
-# ollama:rocm bundled rocBLAS allowlist and the overrides the Nomad admin applies
+# ollama:rocm bundled rocBLAS allowlist and the overrides the Waypoint admin applies
 ROCM_NATIVE = {"gfx908", "gfx90a", "gfx942", "gfx950", "gfx1030", "gfx1100", "gfx1101",
                "gfx1102", "gfx1150", "gfx1151", "gfx1200", "gfx1201"}
 def hsa_override(gfx: str):

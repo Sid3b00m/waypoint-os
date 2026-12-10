@@ -1,14 +1,14 @@
-export type NomadOllamaModel = {
+export type WaypointOllamaModel = {
   id: string
   name: string
   description: string
   estimated_pulls: string
   model_last_updated: string
   first_seen: string
-  tags: NomadOllamaModelTag[]
+  tags: WaypointOllamaModelTag[]
 }
 
-export type NomadOllamaModelTag = {
+export type WaypointOllamaModelTag = {
   name: string
   size: string
   context: string
@@ -17,10 +17,10 @@ export type NomadOllamaModelTag = {
   thinking: boolean
 }
 
-export type NomadOllamaModelAPIResponse = {
+export type WaypointOllamaModelAPIResponse = {
   success: boolean
   message: string
-  models: NomadOllamaModel[]
+  models: WaypointOllamaModel[]
 }
 
 export type OllamaChatMessage = {
@@ -50,7 +50,7 @@ export type OllamaChatResponse = {
   done: boolean
 }
 
-export type NomadInstalledModel = {
+export type WaypointInstalledModel = {
   name: string
   size: number
   digest?: string
@@ -62,7 +62,7 @@ export type NomadInstalledModel = {
   vision?: ModelVisionCapability
 }
 
-export type NomadChatResponse = {
+export type WaypointChatResponse = {
   message: { content: string; thinking?: string }
   done: boolean
   model: string

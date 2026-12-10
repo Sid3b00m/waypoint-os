@@ -19,7 +19,7 @@ import {
 } from '../utils/image_disk_preflight.js'
 
 /** Docker image repository for the Waypoint OS Command Center image (tag applied per-release). */
-const NOMAD_IMAGE_REPO = WAYPOINT_ADMIN_IMAGE_REPO
+const ADMIN_IMAGE_REPO = WAYPOINT_ADMIN_IMAGE_REPO
 const RELEASES_URL = WAYPOINT_RELEASES_API_URL
 
 /** Defaults for user-configurable settings (server-local time window + cool-off). */
@@ -332,7 +332,7 @@ export class AutoUpdateService {
   private async checkDiskSpace(targetTag: string): Promise<Blocker | null> {
     const hostArch = await this.getHostArch()
     return checkImageDiskSpace({
-      image: `${NOMAD_IMAGE_REPO}:${targetTag}`,
+      image: `${ADMIN_IMAGE_REPO}:${targetTag}`,
       hostArch,
       containerRegistryService: this.containerRegistryService,
       systemService: this.systemService,

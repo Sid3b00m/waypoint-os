@@ -115,7 +115,7 @@ export type StructuredResult<T> =
  * `parseStructured` plus the reason it failed, so callers branch on what actually
  * happened rather than sniffing the raw text for braces.
  *
- * `constrained` is `NomadChatResponse.structured` — whether the decoder was really
+ * `constrained` is `WaypointChatResponse.structured` — whether the decoder was really
  * grammar-constrained for the request, which only the transport knows.
  *
  * Total, like `parseStructured`: a picker that throws is a failed parse, not an

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Harvest public-domain homesteading items from the Internet Archive -> ia_homestead.json"""
 import json, re, sys, time, urllib.request, urllib.parse, concurrent.futures as cf
-UA = {"User-Agent": "NOMAD-library-builder/1.0"}
+UA = {"User-Agent": "Waypoint-library-builder/1.0"}
 EXCL_COLL = {"inlibrary", "printdisabled", "lendinglibrary", "internetarchivebooks", "browserlending", "china", "opensource"}
 GOV_COLL = {"usda-farmersbulletin", "usdanationalagriculturallibrary", "fedlink", "usda-library", "governmentpublications",
             "usgovernmentdocuments", "us_government_documents", "dtic", "bureauofmines"}

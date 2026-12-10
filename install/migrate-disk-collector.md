@@ -12,14 +12,14 @@ The original host-based collector relied on a process running on the host that w
 
 The migration script automates the necessary changes to your compose configuration and ensures a smooth transition to the new architecture.
 
-### Why does NOMAD need the nomad-disk-info.json file?
-NOMAD uses the disk info stored and updated in `nomad-disk-info.json` to allow users to view disk usage and availability within the NOMAD "Command Center". While not critical to the core functionality of NOMAD, it provides a more pleasant experience for users with limited storage space and/or who aren't familiar with command-line tools and Linux management.
+### Why does Waypoint need the nomad-disk-info.json file?
+Waypoint uses the disk info stored and updated in `nomad-disk-info.json` to allow users to view disk usage and availability within the Waypoint "Command Center". While not critical to the core functionality of Waypoint, it provides a more pleasant experience for users with limited storage space and/or who aren't familiar with command-line tools and Linux management.
 
 ### Why a separate container?
 The disk-collector runs in a separate container to isolate its functionality from the main admin container. This separation provides several benefits:
 - **Stability**: If the disk-collector encounters an issue or crashes, it won't affect the main admin container and vice versa.
-- **Security**: The main admin container already has significant host access via the Docker socket, storage directory, and host.docker.internal. Additionally, NOMAD may add more features in the future that support multi-user environments and/or more network exposure, so isolating the disk-collector reduces the exposure of the host filesystem (even if read-only) to just the one container, which has a very limited scope of functionality and access.
-- **Modularity**: Because having the host disk info is not a critical component of NOMAD's core functionality, isolating it in a sidecar allows users who don't need/want the disk info features to simply not run that container, without impacting the main admin container or other services. It also allows for more flexible future development of the disk-collector without needing to modify the main admin container.
+- **Security**: The main admin container already has significant host access via the Docker socket, storage directory, and host.docker.internal. Additionally, Waypoint may add more features in the future that support multi-user environments and/or more network exposure, so isolating the disk-collector reduces the exposure of the host filesystem (even if read-only) to just the one container, which has a very limited scope of functionality and access.
+- **Modularity**: Because having the host disk info is not a critical component of Waypoint's core functionality, isolating it in a sidecar allows users who don't need/want the disk info features to simply not run that container, without impacting the main admin container or other services. It also allows for more flexible future development of the disk-collector without needing to modify the main admin container.
 
 ### What if I don't want to run the migration script?
 No worries - you can replicate the changes manually by editing your `/opt/project-nomad/compose.yml` to add the new disk-collector service and remove the old bind mount from the admin service, then restarting your compose stack. The migration script just automates these steps and ensures they're done correctly, but the underlying changes are straightforward if you prefer to do it yourself. Just be sure to back up your `compose.yml` before making any changes.

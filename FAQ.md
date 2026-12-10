@@ -16,7 +16,7 @@ Yes, you can customize the storage location for Waypoint's content by modifying 
 
 Short answer: yes, but we can't do it for you (and we recommend a local drive for best performance).
 
-Long answer: Custom storage paths, mount points, and external drives (like iSCSI or SMB/NFS volumes) **are possible**, but this will be up to your individual configuration on the host before Waypoint starts, and then passed in via the compose.yml as this is a *host-level concern*, not a NOMAD-level concern (see above for details). Waypoint itself can't configure this for you, nor could we support all possible configurations in the install script.
+Long answer: Custom storage paths, mount points, and external drives (like iSCSI or SMB/NFS volumes) **are possible**, but this will be up to your individual configuration on the host before Waypoint starts, and then passed in via the compose.yml as this is a *host-level concern*, not a Waypoint-level concern (see above for details). Waypoint itself can't configure this for you, nor could we support all possible configurations in the install script.
 
 ## Can I run Waypoint on MAC, WSL2, or a non-Debian-based Distro?
 

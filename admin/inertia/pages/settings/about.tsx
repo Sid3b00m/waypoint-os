@@ -35,13 +35,13 @@ export default function AboutPage({ waypoint }: { waypoint: WaypointOverview }) 
             <h2 className="text-2xl font-semibold mb-3">License and credits</h2>
             <p className="mb-3">
               Waypoint OS is free and open source under the Apache License 2.0. Copyright Ryan Phillips and Waypoint OS
-              contributors. It is a derivative of an Apache-2.0 project by Crosstalk Solutions, LLC; the attribution and
-              trademark notice required by that license are in the NOTICE file (shipped at
+              contributors. It is a derivative of an Apache-2.0 upstream project; the attribution and
+              trademark notices required by that license are in the NOTICE file (shipped at
               /usr/share/doc/waypoint-os/NOTICE and in the{' '}
               <a className="text-blue-600 hover:underline" href="https://github.com/Sid3b00m/waypoint-os/blob/main/NOTICE" target="_blank" rel="noopener noreferrer">
                 source repository
               </a>
-              ). Waypoint OS is not affiliated with or endorsed by Crosstalk Solutions.
+              ).
             </p>
             <p className="mt-3 text-sm text-text-secondary">
               Third-party software keeps its own licenses: see Legal Notices and THIRD_PARTY_LICENSES.md. Survival

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bring up the Nomad management stack. Every boot; idempotent.
+# Bring up the Waypoint management stack. Every boot; idempotent.
 #  - first time: generate secrets, render compose.yml, docker-load preloaded images
 #  - never deletes MySQL data (an orphaned data dir is moved aside, not removed)
 NOMAD_TAG=stack; source /usr/lib/nomad/common.sh

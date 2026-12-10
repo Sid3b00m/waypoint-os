@@ -9,7 +9,7 @@ interface CircularGaugeProps {
   variant?: 'cpu' | 'memory' | 'disk' | 'default'
   subtext?: string
   animated?: boolean
-  /** Render the ring in a neutral tone (e.g. for a partial, non-NOMAD score). */
+  /** Render the ring in a neutral tone (e.g. for a partial, non-Waypoint score). */
   muted?: boolean
 }
 

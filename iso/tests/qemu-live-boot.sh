@@ -12,7 +12,7 @@ res=0
 wait_log "$LOG" "Install Waypoint OS" 240 && echo "PASS[$MODE] GRUB menu on serial" || { echo "FAIL[$MODE] no GRUB menu"; res=1; }
 sleep 3; screenshot "$SOCK" "$OUT/live-$MODE-grub.png"
 wait_log "$LOG" "Linux version 7\.0|casper-bottom|hostname=nomad-live" 400 && echo "PASS[$MODE] kernel booted (quiet: casper/systemd on serial)" || { echo "FAIL[$MODE] kernel"; res=1; }
-wait_log "$LOG" "nomad-live|Nomad live session|Waypoint OS live session" 1200 && echo "PASS[$MODE] live session service started" || { echo "FAIL[$MODE] live session"; res=1; }
+wait_log "$LOG" "nomad-live|Waypoint live session|Waypoint OS live session" 1200 && echo "PASS[$MODE] live session service started" || { echo "FAIL[$MODE] live session"; res=1; }
 sleep 120; screenshot "$SOCK" "$OUT/live-$MODE-installer.png"
 grep -aE "Failed to start|FAILED" "$LOG" | head -20 > "$OUT/live-$MODE-failed-units.txt"
 kill $QPID 2>/dev/null; wait $QPID 2>/dev/null

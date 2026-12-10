@@ -1,5 +1,5 @@
 [Unit]
-Description=NOMAD first boot: Books app + free survival library
+Description=Waypoint first boot: Books app + free survival library
 After=network-online.target docker.service nomad-firstboot.service
 Wants=network-online.target
 Requires=docker.service

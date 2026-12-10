@@ -55,7 +55,7 @@ stage_configure(){
   mkdir -p "$ROOTFS/usr/share/nomad"
   rm -rf "$ROOTFS/usr/lib/nomad/hwdetect"; cp -a "$HERE/hwdetect" "$ROOTFS/usr/lib/nomad/hwdetect"
   rm -rf "$ROOTFS/usr/lib/nomad/hwdetect/tests" "$ROOTFS/usr/lib/nomad/hwdetect/__pycache__"
-  # Nomad management stack template (from upstream compose, pinned + offline-friendly)
+  # Waypoint management stack template (from upstream compose, pinned + offline-friendly)
   python3 "$HERE/scripts/render-compose-template.py" "$NOMAD_SRC/install/management_compose.yaml" \
      "$HERE/config/images.list" > "$ROOTFS/usr/share/nomad/compose.template.yml"
   install -m755 "$NOMAD_SRC/install/start_nomad.sh" "$NOMAD_SRC/install/stop_nomad.sh" "$NOMAD_SRC/install/update_nomad.sh" "$ROOTFS/usr/share/nomad/"

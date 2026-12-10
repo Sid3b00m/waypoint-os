@@ -6,7 +6,7 @@ import type { BenchmarkType } from '../../types/benchmark'
  * benchmark composite -- so partial results are relabelled and flagged to avoid
  * users mistaking a partial number for their Waypoint Score. The stored score for
  * a partial run is already renormalized to that category's own 0-100 range
- * (see BenchmarkService._calculateNomadScore).
+ * (see BenchmarkService._calculateWaypointScore).
  */
 export function getScoreDisplay(type: BenchmarkType): {
   label: string

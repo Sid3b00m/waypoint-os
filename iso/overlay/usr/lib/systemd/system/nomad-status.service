@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad setup status page (:8099)
+Description=Waypoint setup status page (:8099)
 After=network.target
 ConditionKernelCommandLine=!boot=casper
 

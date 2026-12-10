@@ -1,6 +1,6 @@
 #!/bin/bash
 # Detect GPUs and make them usable: kernel params, NVIDIA driver (offline pool first, online fallback),
-# NVIDIA Container Toolkit, markers for the Nomad admin. Runs every boot (fast no-op when unchanged).
+# NVIDIA Container Toolkit, markers for the Waypoint admin. Runs every boot (fast no-op when unchanged).
 # Usage: nomad-gpu-apply [--online]
 NOMAD_TAG=gpu; source /usr/lib/nomad/common.sh
 set -o pipefail
@@ -61,7 +61,7 @@ if [[ -n $NOMAD_NVIDIA_DRIVER ]]; then
   fi
 fi
 
-# --- markers for the Nomad admin (it picks the Ollama image from these) --------------------------
+# --- markers for the Waypoint admin (it picks the Ollama image from these) --------------------------
 mkdir -p "$NOMAD_STORAGE"
 case $NOMAD_OLLAMA_VARIANT in
   cuda) echo nvidia > "$NOMAD_STORAGE/.nomad-gpu-type"; rm -f "$NOMAD_STORAGE/.nomad-amd-gfx";;
