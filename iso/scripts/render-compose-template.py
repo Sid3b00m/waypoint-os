@@ -22,6 +22,7 @@ WAYPOINT_ADMIN_MOUNTS = [
     "/var/lib/nomad/admin:/host/admin-state  # Waypoint Admin page: Shutdown/Reboot request (control.json) in, state.json out",
     "/var/lib/nomad/ai:/host/ai-state  # Waypoint Settings > AI hardware: setup request (control.json) in, state.json + apply.log out",
     "/var/lib/nomad/terminal:/host/terminal-sock  # Waypoint Admin page: ttyd Unix socket (browser terminal, behind the admin login)",
+    "/var/lib/nomad/library:/host/library-state  # Waypoint Library page: control.json (tier request) in, state.json out",
 ]
 # Updater sidecar on the ISO: also stages the release's host files for nomad-update-host.
 WAYPOINT_UPDATER_MOUNTS = [

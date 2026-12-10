@@ -47,7 +47,7 @@ while read -r u; do [[ -n $u && -f /usr/lib/systemd/system/$u ]] && systemctl en
 # 6. Command Center: mounts + compiled app layered onto the current admin image
 if [[ -f $COMPOSE ]]; then
   cp -a "$COMPOSE" "$BK/compose.yml"
-  for m in "hotspot:/host/hotspot-state" "admin:/host/admin-state" "terminal:/host/terminal-sock" "ai:/host/ai-state"; do
+  for m in "hotspot:/host/hotspot-state" "admin:/host/admin-state" "terminal:/host/terminal-sock" "ai:/host/ai-state" "library:/host/library-state"; do
     d=${m%%:*}; tgt=${m#*:}
     if grep -q "/var/lib/nomad/radio:/host/radio-state" "$COMPOSE" && ! grep -q "$tgt" "$COMPOSE"; then
       sed -i "s|^\( *\)- /var/lib/nomad/radio:/host/radio-state.*\$|&\n\1- /var/lib/nomad/$d:$tgt  # Waypoint|" "$COMPOSE"

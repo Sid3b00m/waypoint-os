@@ -62,6 +62,12 @@ export default class WaypointController {
     return ctx.response.status(res.ok ? 202 : 422).send(res)
   }
 
+  async requestFullLibrary(ctx: HttpContext) {
+    if (!this.sameOrigin(ctx)) return ctx.response.status(403).send({ message: 'Cross-site request refused' })
+    const res = await this.svc.requestFullLibrary()
+    return ctx.response.status(res.ok ? 202 : 422).send(res)
+  }
+
   // ------------------------------------------------------------------------------- hotspot
   async hotspotPage({ inertia }: HttpContext) {
     return inertia.render('settings/hotspot', { hotspot: { status: await this.svc.hotspotStatus(), bands: HOTSPOT_BANDS } })

@@ -124,6 +124,10 @@ router
       summary: 'Waypoint OS overview: detected GPU/SDR, survival library counts, first-boot progress, radio gateway status',
       tags: ['waypoint'],
     })
+    documented(router.post('/library/full', [WaypointController, 'requestFullLibrary']), {
+      summary: 'Ask the host to download and import the Full survival library tier (same-origin requests)',
+      tags: ['waypoint'],
+    })
   })
   .prefix('/api/waypoint')
 router
