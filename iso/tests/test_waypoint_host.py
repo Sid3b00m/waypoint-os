@@ -147,6 +147,37 @@ class BooksGuest(unittest.TestCase):
             self.assertTrue(c.books_guest())   # already set: no restart
             self.assertEqual(calls, [])
 
+class ComposeMounts(unittest.TestCase):
+    """The admin login gate and the hotspot page read /etc/nomad/dashboard inside the Command Center."""
+    ROOT = os.path.join(HERE, "..", "..")
+
+    def test_template_mounts_dashboard_dir_read_only(self):
+        import subprocess
+        out = subprocess.run([sys.executable, os.path.join(self.ROOT, "iso/scripts/render-compose-template.py"),
+                              os.path.join(self.ROOT, "install/management_compose.yaml"),
+                              os.path.join(self.ROOT, "iso/config/images.list")],
+                             check=True, capture_output=True, text=True).stdout
+        self.assertIn("- /etc/nomad/dashboard:/host/nomad-dashboard:ro", out)
+
+    def test_nomad_stack_adds_mount_to_existing_compose_once(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as t:
+            c = os.path.join(t, "compose.yml")
+            with open(c, "w") as f:
+                f.write("services:\n  admin:\n    volumes:\n"
+                        "      - /opt/project-nomad/collections:/host/collections:ro  # x\n"
+                        "      - /etc/radio-ai-gateway:/host/radio-etc\n")
+            fn = subprocess.run(["sed", "-n", "/^ensure_mount(){/,/^}/p", os.path.join(LIB, "nomad-stack")],
+                                check=True, capture_output=True, text=True).stdout
+            script = (f'COMPOSE={c}; nlog(){{ :; }}\n{fn}\n' +
+                      'for i in 1 2; do ensure_mount "/opt/project-nomad/collections:/host/collections" '
+                      '"/etc/nomad/dashboard:/host/nomad-dashboard:ro" "/host/nomad-dashboard"; done\n')
+            subprocess.run(["bash", "-c", script], check=True)
+            text = open(c).read()
+            self.assertEqual(text.count("/host/nomad-dashboard"), 1)
+            self.assertIn("      - /etc/nomad/dashboard:/host/nomad-dashboard:ro\n      - /etc/radio-ai-gateway", text)
+            self.assertTrue(os.path.exists(c + ".pre-mounts"))
+
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

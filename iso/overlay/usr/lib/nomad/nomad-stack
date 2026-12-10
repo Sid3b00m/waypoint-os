@@ -35,6 +35,17 @@ if [[ ! -s $COMPOSE ]]; then
 elif ! grep -q -- "- URL=$URL\$" "$COMPOSE"; then
   sed -i "s|- URL=http://[^ ]*|- URL=$URL|" "$COMPOSE"; nlog "URL updated to $URL"
 fi
+# Mounts added after a machine's compose.yml was first written (rendered once, on first boot):
+# insert them next to a line every rendered file has, keeping a copy of the old file.
+ensure_mount(){ # <anchor substring> <mount line> <target substring>
+  grep -qF -- "$3" "$COMPOSE" && return 0
+  grep -qF -- "$1" "$COMPOSE" || { nlog "warning: cannot add mount $3 (anchor $1 not found)"; return 0; }
+  [[ -e $COMPOSE.pre-mounts ]] || cp -a "$COMPOSE" "$COMPOSE.pre-mounts"
+  awk -v a="$1" -v l="$2" '{print} index($0,a){match($0,/^ */); printf "%s- %s\n", substr($0,1,RLENGTH), l}' "$COMPOSE" > "$COMPOSE.tmp"
+  chmod 600 "$COMPOSE.tmp"; mv "$COMPOSE.tmp" "$COMPOSE"; nlog "compose: added mount $3"
+}
+ensure_mount "/opt/project-nomad/collections:/host/collections" \
+  "/etc/nomad/dashboard:/host/nomad-dashboard:ro  # Waypoint: admin password hash and hotspot settings (Command Center only)" "/host/nomad-dashboard"
 for s in start_nomad.sh stop_nomad.sh update_nomad.sh; do [[ -e $NOMAD_DIR/$s ]] || install -m755 "$NOMAD_SHARE/$s" "$NOMAD_DIR/$s"; done
 mkdir -p "$NOMAD_DIR/collections"; cp -n "$NOMAD_SHARE"/collections/*.json "$NOMAD_DIR/collections/" 2>/dev/null || true
 
