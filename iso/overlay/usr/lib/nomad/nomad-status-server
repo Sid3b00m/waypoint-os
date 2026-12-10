@@ -71,10 +71,8 @@ def page(s):
     g = s["gpu"] or {}; prim = g.get("primary") or {}
     gpu = "".join(f"<tr><td>{e(x['pci_id'])}</td><td>{e(x['vendor'])} {e(x['family'])}</td><td>{e(x['compute'])}</td><td>{e(x.get('driver_pkg') or x['kernel_driver'])}</td><td>{e('; '.join(x['notes']))}</td></tr>" for x in g.get("gpus", []))
     sdr = "".join(f"<tr><td>{e(x['vid'])}:{e(x['pid'])}</td><td>{e(x['device'])}</td><td>{e(x['soapy'])}</td></tr>" for x in (s["sdr"] or {}).get("sdrs", [])) or "<tr><td colspan=3>none detected</td></tr>"
-    b = s["books"]
-    books = (f"<p>Books app: <a href='http://{e(s['ip'])}:8420'>http://{e(s['ip'])}:8420</a> &nbsp; user <b>{e(b.get('BOOKS_USER','admin'))}</b>. "
-             f"The password was randomized at first boot; open the Command Center &rarr; <a href='http://{e(s['ip'])}:8080/library'>Add Your Books</a> to see it.</p>") \
-        if b.get("BOOKS_PASSWORD_SET") else "<p>Books app: password not set yet.</p>"
+    books = (f"<p>Books library: <a href='http://{e(s['ip'])}:8420'>http://{e(s['ip'])}:8420</a> (opens as a guest: browse, read, download). "
+             f"Add books from the Command Center &rarr; <a href='http://{e(s['ip'])}:8080/library'>Add Your Books</a>.</p>")
     return f"""<!doctype html><html><head><meta charset=utf-8><meta http-equiv=refresh content=5><title>Waypoint OS setup - {e(s['host'])}</title><style>{CSS}</style></head><body>
 <h1>Waypoint OS setup &mdash; {e(s['host'])}</h1>
 <p>Command Center: <a href='http://{e(s['ip'])}:8080'>http://{e(s['ip'])}:8080</a> &nbsp;|&nbsp; Logs: <a href='http://{e(s['ip'])}:9999'>Dozzle :9999</a>

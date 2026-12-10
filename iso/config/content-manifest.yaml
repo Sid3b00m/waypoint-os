@@ -20,7 +20,7 @@ packs:
     service: nomad_kiwix_server
     default: true
   - id: books-app
-    title: Books app (Calibre-Web-Automated) + random admin password
+    title: Books app (Calibre-Web-Automated) as a read-only guest library (admin password randomized, root-only)
     kind: service
     service: nomad_calibreweb
     image: docker.io/crocodilestick/calibre-web-automated:v4.0.8

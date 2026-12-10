@@ -119,6 +119,34 @@ class RadioCtl(unittest.TestCase):
         unit = open(os.path.join(LIB, "..", "systemd", "system", "nomad-radio-ctl.path")).read()
         self.assertNotIn("MakeDirectory=yes", unit)
 
+class BooksGuest(unittest.TestCase):
+    """nomad-content books-guest: anonymous view+download, no public sign-up (Calibre-Web app.db)."""
+    def test_sets_guest_library_once(self):
+        import sqlite3
+        c = load("nomad_content", os.path.join(LIB, "nomad-content"))
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, "calibreweb", "config"))
+            db = os.path.join(t, "calibreweb", "config", "app.db")
+            con = sqlite3.connect(db)
+            con.execute("create table settings (id integer primary key, config_anonbrowse smallint, config_public_reg smallint)")
+            con.execute("insert into settings values (1, 0, 1)")
+            con.execute("create table user (id integer primary key, name text, role smallint)")
+            con.execute("insert into user values (1, 'admin', 1), (2, 'Guest', 32)")
+            con.commit(); con.close()
+            calls = []
+            c.STORAGE = t; c.log = lambda m: None
+            c.sh = lambda *a, **k: calls.append(a)
+            self.assertTrue(c.books_guest())
+            con = sqlite3.connect(db)
+            self.assertEqual(con.execute("select config_anonbrowse, config_public_reg from settings").fetchone(), (1, 0))
+            self.assertEqual(con.execute("select role from user where name='Guest'").fetchone()[0], 32 | 2 | 256)
+            self.assertEqual(con.execute("select role from user where name='admin'").fetchone()[0], 1)
+            con.close()
+            self.assertEqual(calls, [("docker", "stop", "nomad_calibreweb"), ("docker", "start", "nomad_calibreweb")])
+            calls.clear()
+            self.assertTrue(c.books_guest())   # already set: no restart
+            self.assertEqual(calls, [])
+
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
@@ -132,6 +160,7 @@ class StatusPage(unittest.TestCase):
         html = s.page(st)
         self.assertNotIn("Sup3rS3cret-xyz", html); self.assertNotIn("Sup3rS3cret-xyz", json.dumps(st))
         self.assertIn("/library", html); self.assertIn("Waypoint OS", html)
+        self.assertIn("guest", html); self.assertNotIn("password", html.lower())
         os.unlink(f.name)
 
 if __name__ == "__main__":

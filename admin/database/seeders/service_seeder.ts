@@ -306,6 +306,34 @@ export default class ServiceSeeder extends BaseSeeder {
       category: 'utility',
       depends_on: null,
     },
+    // Must come before Books: createMany inserts in order and depends_on is a foreign key.
+    {
+      service_name: SERVICE_NAMES.BOOKS_PROXY,
+      friendly_name: 'Books guest proxy',
+      powered_by: 'nginx',
+      display_order: 101,
+      description: 'Read-only front door for the Books library (blocks admin, login and sign-up pages)',
+      icon: 'IconBook',
+      container_image: 'nginx:1.30-alpine',
+      source_repo: 'https://github.com/nginx/nginx',
+      container_command: null,
+      container_config: JSON.stringify({
+        HostConfig: {
+          RestartPolicy: { Name: 'unless-stopped' },
+          PortBindings: { '8080/tcp': [{ HostPort: '8420' }] },
+          // Written by DockerService._runPreinstallActions__BooksProxy().
+          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books-proxy/default.conf:/etc/nginx/conf.d/default.conf:ro`],
+        },
+        ExposedPorts: { '8080/tcp': {} },
+      }),
+      ui_location: '8420',
+      installed: false,
+      installation_status: 'idle',
+      is_dependency_service: true,
+      is_custom: false,
+      category: null,
+      depends_on: null,
+    },
     {
       service_name: SERVICE_NAMES.CALIBREWEB,
       friendly_name: 'Books',
@@ -323,7 +351,10 @@ export default class ServiceSeeder extends BaseSeeder {
       container_config: JSON.stringify({
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
-          PortBindings: { '8083/tcp': [{ HostPort: '8420' }] },
+          // Localhost only: the LAN reaches Books through nomad_books_proxy on 8420, which serves
+          // the guest (read + download) library and refuses the admin, login and sign-up pages.
+          // The admin UI is only reachable on the box itself (or an SSH tunnel) at 127.0.0.1:8421.
+          PortBindings: { '8083/tcp': [{ HostIp: '127.0.0.1', HostPort: '8421' }] },
           Binds: [
             `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/calibreweb/config:/config`,
             // The same library is mounted at both paths: /calibre-library is where CWA looks,
@@ -346,7 +377,7 @@ export default class ServiceSeeder extends BaseSeeder {
       is_dependency_service: false,
       is_custom: false,
       category: 'media',
-      depends_on: null,
+      depends_on: SERVICE_NAMES.BOOKS_PROXY,
       metadata: JSON.stringify({ minMemoryMB: 512, minDiskMB: 5120 }),
     },
     {
@@ -662,6 +693,9 @@ export default class ServiceSeeder extends BaseSeeder {
           metadata: (service as any).metadata ?? null,
           category: service.category,
           ui_location: uiLocation,
+          // So a catalog dependency added later (e.g. Books -> nomad_books_proxy) reaches
+          // existing rows too and is installed on the next install/reinstall.
+          depends_on: service.depends_on ?? null,
         })
       }
     }

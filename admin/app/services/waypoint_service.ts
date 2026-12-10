@@ -14,7 +14,6 @@ import {
   WAYPOINT_TAGLINE,
   defaultRadioSettings,
   isoVersion,
-  parseEnvFile,
   renderRadioConfigYaml,
   summarizeFirstBoot,
   summarizeGpu,
@@ -114,16 +113,6 @@ export class WaypointService {
       logger.warn(`[WaypointService] Books service lookup failed: ${(e as Error).message}`)
     }
     return { ...summary, uploadsPending, books }
-  }
-
-  /** Books admin login for the Command Center only (the :8099 page no longer shows it). */
-  async booksCredentials() {
-    const env = parseEnvFile((await this.text(this.p('nomad-dashboard', 'books.env'))) || '')
-    return {
-      user: env.BOOKS_USER || 'admin',
-      password: env.BOOKS_PASSWORD || null,
-      port: Number(env.BOOKS_URL_PORT || 8420),
-    }
   }
 
   // ---------------------------------------------------------------------------- first boot

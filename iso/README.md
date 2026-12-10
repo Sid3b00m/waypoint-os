@@ -39,9 +39,9 @@ GRUB uses the Waypoint theme (`branding/make-branding.py` -> `grub-bg.png`) when
 ## Command Center (http://box:8080)
 - **Home**: Waypoint OS tiles above the app grid: *Survival Library* (titles downloaded/imported, collections, link to Add Your Books), *Hardware* (GPU, driver package and whether it is loaded, Ollama variant, default model, SDRs), *Radio AI Gateway* (status, ham/business profile, preset, enable/disable, DTMF cheat sheet, license notice) and *First-boot setup* (step progress). Data comes from `/var/lib/nomad` mounted read-only at `/host/nomad-state`.
 - **Settings > Radio Gateway** (`/settings/radio`): profile, preset, call signs, PIN, ID interval, Ollama URL/model, overrides; shows the YAML it writes.
-- **Add Your Books** (`/library`): uploads, and the Books admin login behind a "Show" button.
+- **Add Your Books** (`/library`): uploads, and a link to the Library, which opens as a read-only guest (browse, read, download).
 - **Settings > About Waypoint OS** (`/settings/about`): what Waypoint adds, credit to Crosstalk Solutions.
-- Write and secret endpoints (`PUT /api/radio/config`, `POST /api/radio/enable|disable`, `GET /api/waypoint/books-credentials`) refuse cross-site browser requests. The Command Center has no login (same as upstream), so anyone who can open it on the LAN can use them.
+- Write and secret endpoints (`PUT /api/radio/config`, `POST /api/radio/enable|disable`) refuse cross-site browser requests. The Command Center has no login (same as upstream), so anyone who can open it on the LAN can use them.
 - Test without a VM: `sudo tests/devhost-dashboard.sh up` (fake host data, http://127.0.0.1:18081), `tests/dashboard-screenshots.sh <url> <outdir> <prefix>`.
 
 ## First boot (systemd, idempotent, also re-run every boot where noted)
@@ -52,7 +52,7 @@ GRUB uses the Waypoint theme (`branding/make-branding.py` -> `grub-bg.png`) when
 | `nomad-stack` | every boot | first time: random APP_KEY/DB passwords (`/etc/nomad/secrets.env`), renders `/opt/project-nomad/compose.yml`, `docker load`s the preloaded images, `compose up`, waits for health. Never deletes MySQL data. |
 | `nomad-content` (+ timer every 10 min until done) | until complete | USB import, then per the manifest: Kiwix + Wikipedia (`NOMAD_WIKIPEDIA`, default top-mini, about 330 MB), Books app + **random admin password**, survival library (`nomad-library-firstboot`), Ollama + model sized to VRAM/RAM. Downloads go through the Command Center's resumable, retrying queue. |
 | `nomad-library-firstboot` | until done | from `content-packs/survival-library`: about 587 MB download or USB pack, imported into Books |
-| `nomad-status` | always | status page **http://box:8099**: steps, packs, download progress, GPU/SDR, log tail. It **never** shows the Books admin password; that is only in the Command Center (`/library`, "Show Books admin login", read from `/etc/nomad/dashboard/books.env`, 0600) |
+| `nomad-status` | always | status page **http://box:8099**: steps, packs, download progress, GPU/SDR, log tail. It **never** shows the Books admin password, which is only in root-only `/etc/nomad/credentials.env` (0600) |
 | `nomad-sdr` | boot + udev hotplug | SDR inventory; starts/stops OpenWebRX+ on :8073 when an SDR is present |
 | `radio-ai-gateway` | **off** until enabled | configured in the Command Center (**Settings > Radio Gateway**, `/settings/radio`), which writes `/etc/radio-ai-gateway/config.yaml` and a `{"enabled":bool}` request to `/var/lib/nomad/radio/control.json`. `nomad-radio-ctl.path` runs `nomad-radio apply` (root), which starts/stops this unit. The gateway runs as the `nomad_radio_gateway` container (`/usr/lib/nomad/nomad-radio`); the image is built from `/opt/radio-ai-gateway` on first enable (needs internet once) or loaded from `NOMAD-DATA/images/radio-ai-gateway*.tar`. Speech models go to `/opt/project-nomad/storage/radio/models`. |
 

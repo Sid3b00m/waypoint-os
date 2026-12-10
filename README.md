@@ -15,7 +15,7 @@ gateway. Install it, plug in a network cable once, and it sets itself up.
 | Area | What | Where |
 |---|---|---|
 | Installable ISO | Hybrid BIOS + UEFI (Secure Boot shim) live ISO, Calamares graphical installer, one-click unattended install, offline apt pool for GPU drivers, preloaded containers | [`iso/`](iso/README.md) |
-| Auto deploy | First-boot systemd units: machine-id, SSH host keys, hostname, random app/database secrets, container stack, content downloads, status page on :8099 (never shows the Books password) | `iso/overlay/usr/lib/nomad/` |
+| Auto deploy | First-boot systemd units: machine-id, SSH host keys, hostname, random app/database secrets, container stack, content downloads, status page on :8099 (never shows the Books admin password, which stays in root-only `/etc/nomad/credentials.env`) | `iso/overlay/usr/lib/nomad/` |
 | GPU auto-detect | PCI-ID tables for NVIDIA Fermi to Blackwell, AMD TeraScale to RDNA4/CDNA4, Intel Gen6 to Xe3 (consumer, workstation, datacenter, 2011-2026); picks driver branch and Ollama backend (CUDA / ROCm / Vulkan / CPU) | `iso/hwdetect/` |
 | SDR auto-detect | udev hotplug + SoapySDR: RTL-SDR, KrakenSDR, HackRF, Airspy/HF+, SDRplay (online driver), LimeSDR, PlutoSDR, USRP B2xx, bladeRF; starts OpenWebRX+ | `iso/hwdetect/data/sdr-usb.tsv` |
 | Free survival library | 245 legally redistributable books (US military/federal public-domain manuals, USDA bulletins, pre-1931 classics from Gutenberg and the Internet Archive incl. homesteading, CC BY-SA Wikibooks). Essentials tier (130 books, ~565 MB) downloads at first boot; `NOMAD_LIBRARY_TIER=full` in `/etc/nomad/library.env` gets all (~2.5 GB). sha256-verified | `content-packs/survival-library/`, `collections/survival-library.json` |
@@ -50,12 +50,13 @@ NVIDIA Quadro RTX 4000 (Turing, 8 GB) passed through; QEMU = software emulation 
 | GPU: Quadro RTX 4000 detected, `nvidia-580-open` installed from the offline pool and loaded (580.178.04), Ollama CUDA build, `llama3.2:3b` | real hardware | **pass**: `ollama ps` shows 100% GPU, ~118-119 tokens/s generation, model in 2.6 GB of VRAM |
 | Survival library essentials (130 books, sha256-verified, imported into Books) | real hardware | **pass**: 130 added, 0 failed, in about 14 minutes |
 | Command Center: Waypoint branding and the four home tiles (Hardware tile shows the real Quadro, driver loaded, CUDA), Radio Gateway settings, Add Your Books, About | QEMU; real hardware | **pass** |
-| Status page :8099 and `/status.json` never contain the Books password (only "set"; the password is behind "Show Books admin login" on `/library`) | QEMU; real hardware | **pass** |
+| Status page :8099 and `/status.json` never contain the Books password (only "set") | QEMU; real hardware | **pass** |
 | Radio gateway: save settings -> `config.yaml`; Enable -> control file -> `nomad-radio-ctl.path` -> service builds the container, downloads speech models, starts it | QEMU | **pass**; with no radio sound card attached the gateway exits and the page says so (expected). Not yet tried with a real radio. |
 | Unit tests: hwdetect (22), host controller/status page (12), Command Center Waypoint + uploads (19), radio-ai-gateway (29 + 1 skipped) | build host | **pass** |
 
-Known limits: the Command Center has no login (same as upstream), so anyone on the LAN who can open it
-can reveal the Books password there. The radio gateway needs internet once (about 1 GB) or a
+Books is a read-only guest library on the network (browse, read, download; no sign-in or sign-up through
+port 8420). Its admin UI is only on the box at 127.0.0.1:8421, with a random password in root-only
+`/etc/nomad/credentials.env`. Known limits: the Command Center has no login (same as upstream). The radio gateway needs internet once (about 1 GB) or a
 `radio-ai-gateway.tar` on a `NOMAD-DATA` USB drive. The Hardware tile showed the driver version as "86"
 on the open NVIDIA module in test4; fixed in this tree (`nomad-gpu-apply` now reads `/sys/module/nvidia/version`).
 Some upstream pages still say Project N.O.M.A.D.

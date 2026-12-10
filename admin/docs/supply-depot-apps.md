@@ -95,12 +95,14 @@ A web-based reader and library manager for your e-books. Read in your browser, o
 
 **Official site:** [github.com/crocodilestick/Calibre-Web-Automated](https://github.com/crocodilestick/Calibre-Web-Automated)
 
-**First time you open it:** NOMAD seeds an empty library during install and the app finds it on its own, so it opens straight to your library. The default login is `admin` / `admin123`. **Change that password** once you're in (click `admin` in the top right, then Edit).
+**First time you open it:** an empty library is seeded during install, so the app opens straight to your library. On the network, Books is a **read-only guest library**: anyone can browse, read and download, nobody needs an account, and the sign-in, sign-up and admin pages are switched off (port 8420 is a small proxy in front of the app). Add books from the **Add Your Books** page, the drop folder or the free library packs below.
+
+**Admin access (on the box only).** The admin account is still there for maintenance. On Waypoint OS its password is randomized at first boot and kept in `/etc/nomad/credentials.env` (root only). The admin UI listens only on the box itself at `http://127.0.0.1:8421`; from another computer use an SSH tunnel: `ssh -L 8421:127.0.0.1:8421 <user>@<box>` and open `http://127.0.0.1:8421`.
 
 **Adding your own books.** Three ways, all ending up in the same library:
 
 1. **Add Your Books page.** On the NOMAD home screen, open **Add Your Books** (or go to `/library`) and drag files in. They're saved to the `books-inbox` drop folder and land in Books a few seconds later. The page also shows the free library packs and whether they've been imported.
-2. **Upload button.** In the Books app, click **Upload** in the top bar and pick one or more files. (If you don't see it, go to **Admin → Edit Basic Configuration → Feature Configuration** and tick **Enable Uploads**. NOMAD's first-boot setup turns this on for you.)
+2. **Upload button (admin only).** Signed in as admin through the SSH tunnel above, click **Upload** in the top bar. Guests on the network can't upload.
 3. **Drop folder.** Copy files into the `books-inbox` folder: in **File Browser** (open the `books-inbox` folder and drag files in), over the network share if you've set one up, or on the box at `/opt/project-nomad/storage/books-inbox`. They're picked up within seconds, converted if you've asked for that, added to the library, and then **removed from the inbox**. Copy files in, don't download straight into the inbox.
 4. **Free survival library.** NOMAD can download the free survival and homesteading library (military field manuals, FEMA/USDA guides, USDA Farmers' Bulletins, classic woodcraft, farming, livestock and first-aid books) and add it with titles, authors and tags filled in. See *Free Survival Library* below.
 

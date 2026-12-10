@@ -125,10 +125,6 @@ router
       summary: 'Waypoint OS overview: detected GPU/SDR, survival library counts, first-boot progress, radio gateway status',
       tags: ['waypoint'],
     })
-    documented(router.get('/books-credentials', [WaypointController, 'booksCredentials']), {
-      summary: 'Books app admin login (Command Center only; same-origin requests)',
-      tags: ['waypoint'],
-    })
   })
   .prefix('/api/waypoint')
 router

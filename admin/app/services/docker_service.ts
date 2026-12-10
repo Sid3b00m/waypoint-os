@@ -30,6 +30,7 @@ import { BROADCAST_CHANNELS } from '../../constants/broadcast.js'
 import { KIWIX_LIBRARY_CMD } from '../../constants/kiwix.js'
 import { DEFAULT_OLLAMA_CONTEXT_LENGTH } from '../../constants/ollama.js'
 import { withLogRotation } from '../utils/log_rotation.js'
+import { renderBooksProxyConfig } from '../utils/books_proxy.js'
 
 // Written by install_nomad.sh with the host AMD GPU's gfx target.
 const AMD_GFX_MARKER_PATH = '/app/storage/.nomad-amd-gfx'
@@ -713,6 +714,10 @@ export class DockerService {
         )
       }
 
+      if (service.service_name === SERVICE_NAMES.BOOKS_PROXY) {
+        await this._runPreinstallActions__BooksProxy()
+      }
+
       if (service.service_name === SERVICE_NAMES.VAULTWARDEN) {
         await this._runPreinstallActions__Vaultwarden()
         this._broadcast(
@@ -1168,6 +1173,26 @@ export class DockerService {
         SERVICE_NAMES.CALIBREWEB,
         'preinstall-error',
         `Failed to prepare the Calibre library: ${error.message}`
+      )
+      throw new Error(`Pre-install action failed: ${error.message}`)
+    }
+  }
+
+  /**
+   * Write the nginx config for the Books guest proxy (see app/utils/books_proxy.ts). Rewritten on
+   * every install so a fix to the blocklist reaches existing boxes on reinstall.
+   */
+  private async _runPreinstallActions__BooksProxy(): Promise<void> {
+    const dir = join(process.cwd(), '/storage/books-proxy')
+    try {
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'default.conf'), renderBooksProxyConfig(), { mode: 0o644 })
+      this._broadcast(SERVICE_NAMES.BOOKS_PROXY, 'preinstall-complete', 'Books guest proxy config written.')
+    } catch (error: any) {
+      this._broadcast(
+        SERVICE_NAMES.BOOKS_PROXY,
+        'preinstall-error',
+        `Failed to write the Books proxy config: ${error.message}`
       )
       throw new Error(`Pre-install action failed: ${error.message}`)
     }

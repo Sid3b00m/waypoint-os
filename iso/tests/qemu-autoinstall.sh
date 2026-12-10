@@ -58,7 +58,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 for k, v in (d.get("content", {}).get("packs") or {}).items():
     print(f"  pack {k}: {v['state']} - {v['detail']}")
-print(f"  books creds set: {bool((d.get('books') or {}).get('BOOKS_PASSWORD'))}")
+print(f"  books password leaked on :8099: {bool((d.get('books') or {}).get('BOOKS_PASSWORD'))}")
 print(("PASS" if d.get("content_done") else "FAIL") + f"[{sys.argv[2]}] first-boot content complete")
 PY2
   fi
