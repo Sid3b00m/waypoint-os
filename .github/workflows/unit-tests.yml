@@ -56,10 +56,15 @@ jobs:
         with:
           node-version: '22.23.5'
           cache: 'npm'
-          cache-dependency-path: admin/package-lock.json
+          cache-dependency-path: |
+            admin/package-lock.json
+            zim-helper/package-lock.json
       # Build the native ZIM module; the specs import it.
       - run: npm ci
         working-directory: ./admin
+      # libzim lives in the separate GPL zim-helper program; the ZIM specs call it.
+      - run: npm ci
+        working-directory: ./zim-helper
       - run: node ace migration:run --force
         working-directory: ./admin
       - run: node ace test unit
