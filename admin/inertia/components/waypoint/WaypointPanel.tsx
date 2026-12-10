@@ -202,9 +202,15 @@ function HardwareCard({ hw }: { hw: WaypointOverview['hardware'] }) {
               </>
             )}
           </dl>
-          {g.warnings.map((w) => (
-            <p key={w} className="text-sm text-amber-800 mt-1 flex gap-1"><IconAlertTriangle size={16} className="shrink-0" />{w}</p>
-          ))}
+          {g.notes.map((n) =>
+            n.severity === 'info' ? (
+              <p key={n.text} className="text-sm text-text-secondary mt-1" data-testid="gpu-note-info">{n.text}</p>
+            ) : (
+              <p key={n.text} className={`text-sm mt-1 flex gap-1 ${n.severity === 'error' ? 'text-red-800' : 'text-amber-800'}`} data-testid={n.severity === 'error' ? 'gpu-note-error' : 'gpu-note-warn'}>
+                <IconAlertTriangle size={16} className="shrink-0" />{n.text}
+              </p>
+            )
+          )}
           <h3 className="text-sm font-semibold uppercase text-text-secondary mt-4">SDR receivers</h3>
           {hw.sdr.count === 0 ? (
             <p className="text-sm">None plugged in. RTL-SDR, HackRF, Airspy, SDRplay, LimeSDR, PlutoSDR, USRP and bladeRF are detected on plug-in.</p>

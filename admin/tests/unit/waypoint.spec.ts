@@ -10,6 +10,7 @@ import {
   isSameOriginRequest,
   isoVersion,
   parseEnvFile,
+  parseGpuNotes,
   renderRadioConfigYaml,
   summarizeFirstBoot,
   summarizeGpu,
@@ -329,4 +330,18 @@ test('ai: log tail is capped and trims long lines', () => {
   assert.equal(t.length, 10)
   assert.equal(t[9].length, 400)
   assert.deepEqual(tailLog(null), [])
+})
+
+test('GPU notes: objects keep severity, legacy strings are mapped (Vulkan fallback is info, not a warning)', () => {
+  assert.deepEqual(parseGpuNotes([{ text: 'Using Vulkan (this card is too old for ROCm)', severity: 'info' }, { text: 'x', severity: 'bogus' }]), [
+    { text: 'Using Vulkan (this card is too old for ROCm)', severity: 'info' },
+    { text: 'x', severity: 'info' },
+  ])
+  assert.deepEqual(parseGpuNotes(['gfx803 is not in the ollama:rocm allowlist; using Vulkan (RADV)']), [
+    { text: 'Using Vulkan (this card is too old for ROCm)', severity: 'info' },
+  ])
+  assert.equal(parseGpuNotes(['GCN1/2: switched from radeon to amdgpu via kernel params (reboot once)'])[0].severity, 'warn')
+  assert.deepEqual(parseGpuNotes(null), [])
+  const g = summarizeGpu({ primary: { vendor: 'amd', name: 'x [Radeon Pro WX 5100]', compute: 'vulkan' }, warnings: [{ text: 'Using Vulkan (this card is too old for ROCm)', severity: 'info' }] }, null)
+  assert.equal(g.notes[0].severity, 'info')
 })

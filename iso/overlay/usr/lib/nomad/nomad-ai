@@ -162,14 +162,32 @@ def short_name(name, vendor):
     return core if not pre or core.lower().startswith(pre.lower()) else f"{pre} {core}"
 
 
+def normalize_note(n):
+    """Accept {text, severity} or a plain string (older gpu.json). Expected fallbacks stay info."""
+    if isinstance(n, dict) and isinstance(n.get("text"), str):
+        sev = n.get("severity") if n.get("severity") in ("info", "warn", "error") else "info"
+        return {"text": n["text"], "severity": sev}
+    if isinstance(n, str) and n.strip():
+        t = n.lower()
+        if "not in the ollama:rocm allowlist" in t or "using vulkan" in t:
+            sev, text = "info", "Using Vulkan (this card is too old for ROCm)" if "allowlist" in t or "using vulkan (radv)" in t else n
+        elif any(k in t for k in ("cpu inference", "ai runs on the cpu", "needs internet", "reboot once", "cpu until it loads", "display only", "not packaged")):
+            sev, text = "warn", n
+        else:
+            sev, text = "info", n
+        return {"text": text, "severity": sev}
+    return None
+
+
 def gpu_list(gpu_json):
     """The GPUs the page shows, in a stable order, with whether each can run AI."""
     out = []
     for i, g in enumerate(gpu_json.get("gpus") or []):
+        notes = [x for x in (normalize_note(n) for n in (g.get("notes") or [])) if x]
         out.append({"index": i, "slot": g.get("slot"), "name": short_name(g.get("name"), g.get("vendor")) or f"{g.get('vendor','')} {g.get('family','')}".strip(),
                     "vendor": g.get("vendor"), "family": g.get("family"), "generation": g.get("generation"),
                     "pci_id": g.get("pci_id"), "gfx": g.get("gfx"), "compute": g.get("compute"),
-                    "discrete": g.get("discrete", True), "notes": g.get("notes") or [],
+                    "discrete": g.get("discrete", True), "notes": notes,
                     "usable": g.get("compute") in ("cuda", "rocm", "vulkan")})
     return out
 

@@ -105,7 +105,9 @@ def main():
             print(f"gpu: primary={p['vendor']+' '+p['family'] if p else 'none'} compute={res['ollama']['variant']} "
                   f"nvidia_driver={res['nvidia_driver']} model={res['default_model']} gpus={len(res['gpus'])}")
             for w in res["warnings"]:
-                print("warning:", w)
+                text = w["text"] if isinstance(w, dict) else w
+                sev = w.get("severity", "info") if isinstance(w, dict) else "info"
+                print(("warning" if sev != "info" else "note") + ":", text)
         elif a.what == "wifi":
             h = res["hotspot"]
             print(f"wifi: {res['count']} card(s); hotspot-capable: " + (f"{h['iface']} ({h['driver']}, bands {','.join(h['bands'])})" if h else "none"))

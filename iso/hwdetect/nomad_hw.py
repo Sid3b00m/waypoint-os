@@ -121,6 +121,15 @@ class GpuInfo:
     notes: list = field(default_factory=list)
     kernel_params: list = field(default_factory=list)
 
+def gpu_note(text, severity="info"):
+    """A note shown on the Command Center. severity: info (plain gray) | warn (amber) | error (red)."""
+    if severity not in ("info", "warn", "error"):
+        severity = "info"
+    return {"text": text, "severity": severity}
+
+def note_text(n):
+    return n["text"] if isinstance(n, dict) else str(n)
+
 def classify(dev: PciDev, kfd_gfx: dict | None = None, branches=None) -> GpuInfo | None:
     branches = branches or {}
     legacy = branches.get("legacy", "580"); open_b = branches.get("open", "580"); newest = branches.get("newest", "615")
@@ -131,7 +140,7 @@ def classify(dev: PciDev, kfd_gfx: dict | None = None, branches=None) -> GpuInfo
     if vend is None:
         if dev.vendor in VIRTUAL_DISPLAY:
             return GpuInfo(dev.slot, VIRTUAL_DISPLAY[dev.vendor], pid, "virtual/BMC display", "-", dev.driver or "-",
-                           None, "none", "cpu", "cpu", False, notes=["display-only adapter; no compute"])
+                           None, "none", "cpu", "cpu", False, notes=[gpu_note("Display-only adapter; AI runs on the CPU.", "warn")])
         return None
 
     if vend == "nvidia":
@@ -145,27 +154,26 @@ def classify(dev: PciDev, kfd_gfx: dict | None = None, branches=None) -> GpuInfo
         elif "b580" in sup:                                      # Maxwell / Pascal / Volta: closed modules
             g.driver_pkg, g.driver_source = f"nvidia-{legacy}", "iso-pool"
             g.compute = g.ollama_variant = "cuda"
-            g.notes.append(f"{name}: last supported branch is {legacy} (closed kernel modules); 590+ dropped this generation")
+            g.notes.append(gpu_note(f"{name}: uses the {legacy} closed driver (newer branches dropped this generation)"))
         elif "b615open" in sup:                                  # newer than the pooled branch
             g.driver_pkg, g.driver_source = f"nvidia-{newest}-open", "online"
             g.compute = g.ollama_variant = "cuda"
-            g.notes.append(f"GPU newer than the offline driver pool; needs internet to install nvidia-{newest}-open")
+            g.notes.append(gpu_note(f"This GPU is newer than the offline driver pool; an internet connection is needed to install nvidia-{newest}-open", "warn"))
         elif name == "Fermi":
             g.kernel_driver = "nouveau"
-            g.notes.append("Fermi (2010-12): last NVIDIA driver was 390, which is not packaged for Ubuntu 26.04, and "
-                           "Ollama needs compute capability >= 5.0. Display via nouveau; CPU inference.")
+            g.notes.append(gpu_note("Fermi (2010-12): the last NVIDIA driver for this card is not packaged for Ubuntu 26.04, "
+                           "and Ollama needs a newer GPU. Display works; AI runs on the CPU.", "warn"))
         elif "b470" in sup or name == "Kepler":
             g.kernel_driver = "nouveau"
-            g.notes.append("Kepler: needs the 470 legacy driver, which is not packaged for Ubuntu 26.04 "
-                           "(470 exists only up to 24.04) and Ollama needs compute capability >= 5.0. "
-                           "Using CPU inference; the card still works as a display via nouveau.")
+            g.notes.append(gpu_note("Kepler: the 470 legacy driver is not packaged for Ubuntu 26.04, and Ollama needs a newer GPU. "
+                           "Display works; AI runs on the CPU.", "warn"))
         elif name == "Unknown-new" or dev.device >= 0x2c00:
             g.driver_pkg, g.driver_source = f"nvidia-{newest}-open", "online"
             g.compute = g.ollama_variant = "cuda"
-            g.notes.append("Unrecognised (probably newer) NVIDIA GPU: trying newest open driver online; CPU until it loads")
+            g.notes.append(gpu_note("Unrecognised (probably newer) NVIDIA GPU: trying the newest open driver online; AI stays on the CPU until it loads.", "warn"))
         else:
             g.kernel_driver = "nouveau"
-            g.notes.append("NVIDIA device not in any supported driver list (pre-Kepler or non-GPU function); CPU inference")
+            g.notes.append(gpu_note("This NVIDIA device is not in any supported driver list; AI runs on the CPU.", "warn"))
         return g
 
     if vend == "amd":
@@ -178,7 +186,7 @@ def classify(dev: PciDev, kfd_gfx: dict | None = None, branches=None) -> GpuInfo
         g.discrete = dev.device not in apu_ids and not (0x1304 <= dev.device <= 0x131d)
         if fam == "TERASCALE":
             g.kernel_driver, g.driver_source, g.gfx = "radeon", "kernel", None
-            g.notes.append(f"{gen} (pre-GCN, 2010-13): radeon driver, display only; no Vulkan compute. CPU inference")
+            g.notes.append(gpu_note(f"{gen} (pre-GCN, 2010-13): display only; AI runs on the CPU.", "warn"))
             return g
         if fam == "SI":
             g.kernel_params += ["radeon.si_support=0", "amdgpu.si_support=1"]
@@ -188,11 +196,11 @@ def classify(dev: PciDev, kfd_gfx: dict | None = None, branches=None) -> GpuInfo
             g.compute = g.ollama_variant = "rocm"; g.hsa_override = hsa_override(gfx)
         elif fam in ("SI", "CIK", "VI", "GFX9", "NAVI1", "NAVI2", "NAVI3", "NAVI4", "CDNA1"):
             g.compute = g.ollama_variant = "vulkan"
-            g.notes.append(f"{gfx or fam} is not in the ollama:rocm allowlist; using Vulkan (RADV)")
+            g.notes.append(gpu_note("Using Vulkan (this card is too old for ROCm)"))
         else:
-            g.notes.append("Unknown AMD GPU; CPU inference (Vulkan may still work, set NOMAD_GPU_OVERRIDE=vulkan in /etc/nomad/nomad.conf)")
+            g.notes.append(gpu_note("Unknown AMD GPU; AI runs on the CPU (Vulkan may still work — try Settings > AI Hardware).", "warn"))
         if fam in ("SI", "CIK"):
-            g.notes.append("GCN1/2: switched from radeon to amdgpu via kernel params (reboot once)")
+            g.notes.append(gpu_note("GCN1/2: a kernel setting was applied so the newer driver can run. Restart once for it to take effect.", "warn"))
         return g
 
     if vend == "intel":
@@ -202,12 +210,11 @@ def classify(dev: PciDev, kfd_gfx: dict | None = None, branches=None) -> GpuInfo
         g = GpuInfo(dev.slot, "intel", pid, note.split(" (")[0] if note else "Intel GPU", gen, kdrv, None, "kernel",
                     "vulkan" if vk else "cpu", "vulkan" if vk else "cpu", discrete)
         if not r:
-            g.notes.append("Unrecognised Intel GPU (probably newer than this table); CPU inference. "
-                           "If the xe/i915 driver bound, set NOMAD_GPU_OVERRIDE=vulkan in /etc/nomad/nomad.conf to try Vulkan")
+            g.notes.append(gpu_note("Unrecognised Intel GPU; AI runs on the CPU. If a display driver loaded, try Vulkan in Settings > AI Hardware.", "warn"))
         elif not vk:
-            g.notes.append(f"{gen}: Vulkan compute too limited for Ollama; CPU inference")
+            g.notes.append(gpu_note(f"{gen}: this Intel GPU is too limited for AI acceleration; AI runs on the CPU.", "warn"))
         if gen == "Xe-HPC":
-            g.notes.append("Data Center GPU Max: needs xe force_probe or Intel's out-of-tree i915; best-effort")
+            g.notes.append(gpu_note("Data Center GPU Max: using a best-effort kernel setting (xe force_probe)."))
             g.kernel_params += [f"xe.force_probe={dev.device:04x}"]
         return g
     return None

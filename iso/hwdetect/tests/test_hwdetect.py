@@ -24,7 +24,7 @@ class TestGpuTable(unittest.TestCase):
                 self.assertEqual(g.driver_pkg or "-", pkg, label)
                 self.assertIn(fam, (g.family, g.gfx, g.generation), f"{label}: {g}")
                 if extra.startswith("warn:"):
-                    self.assertTrue(any(extra[5:] in n_ for n_ in g.notes), g.notes)
+                    self.assertTrue(any(extra[5:] in hw.note_text(n_) for n_ in g.notes), g.notes)
                 if extra.startswith("param:"):
                     self.assertIn(extra[6:], g.kernel_params)
                 if extra.startswith("hsa:"):
@@ -83,7 +83,7 @@ class TestGpuTable(unittest.TestCase):
     def test_kepler_cpu_fallback(self):
         r = hw.detect([dev("10de:102d", "0302")], ram_gb=32)
         self.assertIsNone(r["primary"]); self.assertIsNone(r["nvidia_driver"])
-        self.assertEqual(r["ollama"]["variant"], "cpu"); self.assertTrue(any("470" in w for w in r["warnings"]))
+        self.assertEqual(r["ollama"]["variant"], "cpu"); self.assertTrue(any("470" in hw.note_text(w) for w in r["warnings"]))
         self.assertEqual(r["default_model"], "qwen3:8b")  # 32 GB RAM * 0.5 = 16 GB budget
 
     def test_igpu_plus_dgpu_prefers_cuda(self):

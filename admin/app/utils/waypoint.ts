@@ -13,6 +13,38 @@ import { stringify } from 'yaml'
 export const WAYPOINT_NAME = 'Waypoint OS'
 export const WAYPOINT_TAGLINE = 'Offline survival knowledge and AI server'
 
+// ---------------------------------------------------------------------------------- GPU notes
+/** info = plain gray note (expected), warn = amber, error = red (a real failure). */
+export type GpuNoteSeverity = 'info' | 'warn' | 'error'
+export type GpuNote = { text: string; severity: GpuNoteSeverity }
+
+/** gpu.json notes are {text, severity}; older files hold plain strings, so map those too. */
+export function parseGpuNotes(raw: unknown): GpuNote[] {
+  if (!Array.isArray(raw)) return []
+  const out: GpuNote[] = []
+  for (const n of raw) {
+    if (n && typeof n === 'object' && typeof (n as any).text === 'string') {
+      const s = (n as any).severity
+      out.push({ text: (n as any).text, severity: s === 'warn' || s === 'error' ? s : 'info' })
+    } else if (typeof n === 'string' && n.trim()) {
+      out.push({ text: rewriteLegacyGpuNote(n), severity: inferGpuNoteSeverity(n) })
+    }
+  }
+  return out
+}
+
+export function inferGpuNoteSeverity(text: string): GpuNoteSeverity {
+  const t = text.toLowerCase()
+  if (/not in the ollama:rocm allowlist|using vulkan \(radv\)|using vulkan \(this card/.test(t)) return 'info'
+  if (/cpu inference|ai runs on the cpu|not packaged|display only|needs internet|reboot once|cpu until it loads|unrecognised|unknown amd/.test(t)) return 'warn'
+  return 'info'
+}
+
+export function rewriteLegacyGpuNote(text: string): string {
+  if (/not in the ollama:rocm allowlist|using vulkan \(radv\)/i.test(text)) return 'Using Vulkan (this card is too old for ROCm)'
+  return text
+}
+
 // ------------------------------------------------------------------------------------- hardware
 export type GpuSummary = {
   detected: boolean
@@ -30,7 +62,7 @@ export type GpuSummary = {
   ollamaVariant: string
   ollamaImage: string | null
   defaultModel: string | null
-  warnings: string[]
+  notes: GpuNote[]
   others: { name: string; vendor: string; family: string; compute: string; pciId: string }[]
 }
 
@@ -74,7 +106,7 @@ export function summarizeGpu(gpu: any, driver: any): GpuSummary {
     ollamaVariant: ollama.variant || 'cpu',
     ollamaImage: ollama.image || null,
     defaultModel: gpu?.default_model || null,
-    warnings: Array.isArray(gpu?.warnings) ? gpu.warnings.map(String) : [],
+    notes: parseGpuNotes((Array.isArray(gpu?.warnings) && gpu.warnings.length ? gpu.warnings : primary?.notes) ?? []),
     others: gpus
       .filter((g) => !primary || g.slot !== primary.slot)
       .map((g) => ({

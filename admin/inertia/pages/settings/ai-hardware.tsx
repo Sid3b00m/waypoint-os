@@ -6,7 +6,7 @@ import SettingsLayout from '~/layouts/SettingsLayout'
 
 type AdminStatus = { configured: boolean; authenticated: boolean; sessionExpiresInS: number | null; retryAfterS: number; local: boolean }
 type Step = { id: string; label: string; state: string; detail: string }
-type Gpu = { index: number; slot: string; name: string; vendor: string; family: string; generation: string; gfx: string | null; compute: string; usable: boolean; notes: string[] }
+type Gpu = { index: number; slot: string; name: string; vendor: string; family: string; generation: string; gfx: string | null; compute: string; usable: boolean; notes: { text: string; severity: 'info' | 'warn' | 'error' }[] }
 type AiState = {
   phase?: 'running' | 'done' | 'failed'
   ok?: boolean | null
@@ -213,7 +213,12 @@ export default function AiHardwarePage({ admin, ai }: { admin: AdminStatus; ai: 
                             <span className="font-semibold">#{g.index} {g.name}</span>
                             <span className="text-text-secondary"> · {g.family}{g.generation && g.generation !== '-' ? ` ${g.generation}` : ''}{g.gfx ? ` · ${g.gfx}` : ''}</span>
                             <div>Can run AI via: <b>{g.usable ? label(g.compute) : 'nothing (CPU only)'}</b></div>
-                            {g.notes.map((n) => <div key={n} className="text-text-secondary">{n}</div>)}
+                            {g.notes.map((n) => (
+                              <div key={n.text} className={n.severity === 'error' ? 'text-red-800' : n.severity === 'warn' ? 'text-amber-800' : 'text-text-secondary'} data-testid={n.severity === 'info' ? 'gpu-note-info' : n.severity === 'error' ? 'gpu-note-error' : 'gpu-note-warn'}>
+                                {n.severity !== 'info' ? <IconAlertTriangle size={14} className="inline mr-1 -mt-0.5" /> : null}
+                                {n.text}
+                              </div>
+                            ))}
                           </li>
                         ))}
                       </ul>
