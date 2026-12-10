@@ -91,3 +91,14 @@ sudo tests/qemu-live-boot.sh artifacts/*.iso bios artifacts/test-run
 sudo tests/qemu-live-boot.sh artifacts/*.iso uefi artifacts/test-run
 sudo tests/qemu-autoinstall.sh artifacts/*.iso artifacts/test-run uefi online   # unattended install to qcow2, then first boot
 ```
+
+## Updating an installed box
+
+**Settings → Check for Updates** in the Command Center (or `sudo bash /opt/project-nomad/update_nomad.sh`) installs the newest release or version tag of [Sid3b00m/waypoint-os](https://github.com/Sid3b00m/waypoint-os) from GitHub:
+
+1. the updater sidecar (`nomad_updater`) backs up `compose.yml` and the image list to `/var/backups/waypoint-update/<date-time>/` and keeps the old Command Center image as `localhost/waypoint-os-admin:rollback-<date-time>`;
+2. it downloads `https://github.com/Sid3b00m/waypoint-os/archive/refs/tags/<tag>.tar.gz` and builds the `localhost/waypoint-os-*` images on the box (`pull_policy: never`, no registry);
+3. it switches the Command Center and the disk collector over and rolls back if the new Command Center isn't healthy within 10 minutes (the updater itself switches at the next stack start);
+4. the release's system files (`/usr/lib/nomad`, systemd units, tmpfiles, NetworkManager and modprobe settings) are staged in `/var/lib/nomad/update` and installed by `nomad-update-host.path`/`.service`, which backs up each replaced file to `/var/backups/waypoint-update/<date-time>/files` and only appends new keys to `/etc/nomad/nomad.conf`.
+
+Boxes installed before this updater existed need the new sidecar image once (a new ISO or the deploy bundle) before updates from GitHub work.

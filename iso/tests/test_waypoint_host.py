@@ -158,6 +158,8 @@ class ComposeMounts(unittest.TestCase):
                               os.path.join(self.ROOT, "iso/config/images.list")],
                              check=True, capture_output=True, text=True).stdout
         self.assertIn("- /etc/nomad/dashboard:/host/nomad-dashboard:ro", out)
+        self.assertIn("- /var/lib/nomad/update:/host-update", out)
+        self.assertIn("- /var/backups/waypoint-update:/backups", out)
 
     def test_nomad_stack_adds_mount_to_existing_compose_once(self):
         import subprocess
@@ -177,6 +179,63 @@ class ComposeMounts(unittest.TestCase):
             self.assertEqual(text.count("/host/nomad-dashboard"), 1)
             self.assertIn("      - /etc/nomad/dashboard:/host/nomad-dashboard:ro\n      - /etc/radio-ai-gateway", text)
             self.assertTrue(os.path.exists(c + ".pre-mounts"))
+
+class UpdateHost(unittest.TestCase):
+    """nomad-update-host installs release host files staged by the updater sidecar, with backups."""
+    def run_helper(self, t):
+        import subprocess
+        env = dict(os.environ, NOMAD_UPDATE_DIR=os.path.join(t, "u"), NOMAD_UPDATE_ROOT=os.path.join(t, "root"),
+                   NOMAD_UPDATE_BACKUPS=os.path.join(t, "bk"))
+        return subprocess.run(["bash", os.path.join(LIB, "nomad-update-host")], env=env, capture_output=True, text=True)
+
+    def put(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def test_installs_staged_files_with_backup(self):
+        with tempfile.TemporaryDirectory() as t:
+            st, root = os.path.join(t, "u", "staged"), os.path.join(t, "root")
+            self.put(os.path.join(st, "root/usr/lib/nomad/nomad-stack"), "new stack\n")
+            self.put(os.path.join(st, "root/usr/lib/systemd/system/nomad-new.service"), "[Unit]\n")
+            self.put(os.path.join(st, "root/etc/passwd"), "evil\n")
+            self.put(os.path.join(st, "nomad.conf.defaults"), "NOMAD_PORT=9999\nNOMAD_NEW_KEY=1\n")
+            self.put(os.path.join(st, "request.json"), json.dumps({"tag": "v0.2.0", "timestamp": "20261210-010203"}))
+            self.put(os.path.join(root, "usr/lib/nomad/nomad-stack"), "old stack\n")
+            self.put(os.path.join(root, "etc/nomad/nomad.conf"), "NOMAD_PORT=8080\n")
+            self.put(os.path.join(t, "u", "apply-request"), "")
+            r = self.run_helper(t)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(os.path.join(root, "usr/lib/nomad/nomad-stack")).read(), "new stack\n")
+            self.assertTrue(os.path.exists(os.path.join(root, "usr/lib/systemd/system/nomad-new.service")))
+            self.assertFalse(os.path.exists(os.path.join(root, "etc/passwd")), "only appliance paths")
+            bk = os.path.join(t, "bk", "20261210-010203")
+            self.assertEqual(open(os.path.join(bk, "files/usr/lib/nomad/nomad-stack")).read(), "old stack\n")
+            conf = open(os.path.join(root, "etc/nomad/nomad.conf")).read()
+            self.assertIn("NOMAD_PORT=8080", conf); self.assertNotIn("NOMAD_PORT=9999", conf)
+            self.assertIn("NOMAD_NEW_KEY=1", conf)
+            state = json.load(open(os.path.join(t, "u", "host-state.json")))
+            self.assertEqual((state["tag"], state["state"]), ("v0.2.0", "done"))
+            self.assertFalse(os.path.exists(st)); self.assertFalse(os.path.exists(os.path.join(t, "u", "apply-request")))
+
+    def test_no_request_does_nothing_and_bad_request_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            st = os.path.join(t, "u", "staged")
+            self.put(os.path.join(st, "root/usr/lib/nomad/x"), "x")
+            self.put(os.path.join(st, "request.json"), json.dumps({"tag": "main; reboot", "timestamp": "20261210-010203"}))
+            self.assertEqual(self.run_helper(t).returncode, 0)
+            self.assertFalse(os.path.exists(os.path.join(t, "u", "host-state.json")))
+            self.put(os.path.join(t, "u", "apply-request"), "")
+            self.assertEqual(self.run_helper(t).returncode, 0)
+            self.assertEqual(json.load(open(os.path.join(t, "u", "host-state.json")))["state"], "failed")
+            self.assertFalse(os.path.exists(os.path.join(t, "root", "usr/lib/nomad/x")))
+
+    def test_path_unit_watches_request_file_and_is_enabled(self):
+        unit = open(os.path.join(HERE, "..", "overlay/usr/lib/systemd/system/nomad-update-host.path")).read()
+        self.assertIn("PathExists=/var/lib/nomad/update/apply-request", unit)
+        self.assertNotIn("MakeDirectory", unit)
+        for f in ("../scripts/chroot-configure.sh", "../overlay/usr/lib/nomad/nomad-target-finalize"):
+            self.assertIn("nomad-update-host.path", open(os.path.join(HERE, f)).read())
 
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):

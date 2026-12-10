@@ -84,7 +84,7 @@ mkdir -p /etc/nomad/dashboard && chmod 700 /etc/nomad/dashboard
 # live session runs. Enable the appliance units too (they carry ConditionKernelCommandLine=!boot=casper).
 systemctl enable nomad-live.service nomad-identity.service nomad-hwdetect.service nomad-gpu-online.service \
   nomad-stack.service nomad-content.service nomad-content.timer nomad-status.service nomad-sdr.service \
-  NetworkManager.service ssh.service avahi-daemon.service nomad-radio-ctl.path >/dev/null 2>&1
+  NetworkManager.service ssh.service avahi-daemon.service nomad-radio-ctl.path nomad-update-host.path >/dev/null 2>&1
 [[ -f /etc/systemd/system/nomad-library-firstboot.service ]] && systemctl enable nomad-library-firstboot.service >/dev/null 2>&1
 systemctl disable radio-ai-gateway.service >/dev/null 2>&1 || true
 # docker/containerd must not start in the live session (no point, and it would write /var/lib/docker)

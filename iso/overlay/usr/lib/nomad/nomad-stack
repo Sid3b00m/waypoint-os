@@ -8,6 +8,8 @@ step stack running "preparing"
 mkdir -p "$NOMAD_DIR" "$NOMAD_STORAGE/logs" /etc/nomad
 # bind-mount sources for the Waypoint dashboard (see render-compose-template.py)
 mkdir -p /etc/nomad/dashboard /etc/radio-ai-gateway "$NOMAD_STATE/radio" "$NOMAD_DIR/collections"; chmod 700 /etc/nomad/dashboard
+# updater sidecar: backups taken before an update, and release host files it stages for nomad-update-host
+mkdir -p /var/backups/waypoint-update "$NOMAD_STATE/update"; chmod 700 /var/backups/waypoint-update
 # test4 builds had MakeDirectory= on nomad-radio-ctl.path, which made control.json a directory
 [[ -d $NOMAD_STATE/radio/control.json ]] && rmdir "$NOMAD_STATE/radio/control.json" 2>/dev/null || true
 SECRETS=/etc/nomad/secrets.env
@@ -46,6 +48,8 @@ ensure_mount(){ # <anchor substring> <mount line> <target substring>
 }
 ensure_mount "/opt/project-nomad/collections:/host/collections" \
   "/etc/nomad/dashboard:/host/nomad-dashboard:ro  # Waypoint: admin password hash and hotspot settings (Command Center only)" "/host/nomad-dashboard"
+ensure_mount "nomad-update-shared:/shared" "/var/backups/waypoint-update:/backups  # Waypoint: backups taken before each update" ":/backups"
+ensure_mount "nomad-update-shared:/shared" "/var/lib/nomad/update:/host-update  # Waypoint: release host files for nomad-update-host" ":/host-update"
 for s in start_nomad.sh stop_nomad.sh update_nomad.sh; do [[ -e $NOMAD_DIR/$s ]] || install -m755 "$NOMAD_SHARE/$s" "$NOMAD_DIR/$s"; done
 mkdir -p "$NOMAD_DIR/collections"; cp -n "$NOMAD_SHARE"/collections/*.json "$NOMAD_DIR/collections/" 2>/dev/null || true
 

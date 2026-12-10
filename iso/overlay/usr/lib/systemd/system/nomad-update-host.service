@@ -1,0 +1,7 @@
+[Unit]
+Description=Install release system files staged by the Waypoint OS updater
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nomad/nomad-update-host

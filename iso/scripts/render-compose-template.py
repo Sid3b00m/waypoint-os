@@ -19,6 +19,10 @@ WAYPOINT_ADMIN_MOUNTS = [
     "/etc/radio-ai-gateway:/host/radio-etc  # Waypoint Radio page writes config.yaml here",
     "/var/lib/nomad/radio:/host/radio-state  # Waypoint Radio page: control.json (enable flag) in, state.json out",
 ]
+# Updater sidecar on the ISO: also stages the release's host files for nomad-update-host.
+WAYPOINT_UPDATER_MOUNTS = [
+    "/var/lib/nomad/update:/host-update  # Waypoint: release host files staged here, installed by nomad-update-host",
+]
 out, svc = [], None
 for line in open(src):
     m = re.match(r"^  ([a-z-]+):\s*$", line)
@@ -36,6 +40,12 @@ for line in open(src):
         ind = line[:len(line) - len(line.lstrip())]
         # Waypoint OS dashboard: host facts (read-only) + the two narrow write paths of the Radio page.
         for m in WAYPOINT_ADMIN_MOUNTS:
+            out.append(f"{ind}- {m}\n")
+        continue
+    if svc == "updater" and "nomad-update-shared:/shared" in line:
+        out.append(line)
+        ind = line[:len(line) - len(line.lstrip())]
+        for m in WAYPOINT_UPDATER_MOUNTS:
             out.append(f"{ind}- {m}\n")
         continue
     if svc == "admin" and re.match(r"^\s+- NODE_ENV=production", line):
