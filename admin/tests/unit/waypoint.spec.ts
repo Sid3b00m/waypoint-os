@@ -13,6 +13,7 @@ import {
   renderRadioConfigYaml,
   summarizeFirstBoot,
   summarizeGpu,
+  summarizeHealth,
   summarizeLibrary,
   summarizeSdr,
   validateRadioSettings,
@@ -161,4 +162,31 @@ test('radio input validation rejects junk and path tricks', () => {
 test('every hardware preset and DTMF command from the brief exists', () => {
   assert.deepEqual(RADIO_PRESETS.map((p) => p.id).sort(), ['baofeng-aioc', 'baofeng-digirig', 'cm108-generic', 'generic-vox', 'motorola-xpr', 'rpi-gpio', 'signalink'])
   assert.deepEqual(DTMF_COMMANDS.map((c) => c.code), ['*11', '*10', '*0', '*2', '*3', '*99', '*98'])
+})
+
+test('health: not on a Waypoint OS host gives a single note', () => {
+  const h = summarizeHealth({ hostAvailable: false } as any)
+  assert.equal(h.length, 1)
+  assert.equal(h[0].level, 'info')
+})
+
+test('health: flags failed setup, unloaded driver, dead radio; ok otherwise', () => {
+  const gpu = summarizeGpu(fx('gpu-quadro-rtx4000.json'), null)
+  const base: any = {
+    hostAvailable: true,
+    hardware: { available: true, gpu: { ...gpu, detected: true, driverLoaded: true, warnings: [] }, sdr: { count: 0, devices: [], needsOnlineInstall: [], krakensdr: false } },
+    library: { state: 'ready', failed: 0, imported: 120, downloaded: 120, tier: 'essentials', tierCount: 120 },
+    firstBoot: { available: true, complete: true, done: 8, total: 8, online: true, steps: [] },
+    radio: { enabled: false, hostControl: true, error: null, container: { exists: false, running: false } },
+  }
+  const by = (o: any) => Object.fromEntries(summarizeHealth(o).map((c) => [c.key, c.level]))
+  assert.deepEqual(by(base), { setup: 'ok', gpu: 'ok', library: 'ok', sdr: 'info', radio: 'info' })
+  const bad = {
+    ...base,
+    hardware: { ...base.hardware, gpu: { ...base.hardware.gpu, driverLoaded: false } },
+    firstBoot: { ...base.firstBoot, complete: false, steps: [{ key: 'gpu', label: 'GPU', state: 'failed', detail: '', time: '' }] },
+    library: { ...base.library, failed: 3 },
+    radio: { ...base.radio, enabled: true },
+  }
+  assert.deepEqual(by(bad), { setup: 'problem', gpu: 'problem', library: 'warn', sdr: 'info', radio: 'problem' })
 })

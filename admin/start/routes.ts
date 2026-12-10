@@ -185,6 +185,7 @@ router
     router.on('/apps').redirectToPath('/supply-depot') // superseded by Supply Depot
     router.get('/legal', [SettingsController, 'legal'])
     router.get('/radio', [WaypointController, 'radioPage'])
+    router.get('/health', [WaypointController, 'healthPage'])
     router.get('/about', [WaypointController, 'aboutPage'])
     router.get('/maps', [SettingsController, 'maps'])
     router.get('/models', [SettingsController, 'models'])

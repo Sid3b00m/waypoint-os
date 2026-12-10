@@ -471,3 +471,77 @@ export function renderRadioConfigYaml(s: RadioSettings): string {
     `# ${RADIO_PROFILES[s.profile].label}: AI is OFF at start; the control operator turns it on with PIN + *11.\n`
   return header + stringify(cfg)
 }
+
+// ------------------------------------------------------------------------------------- health
+export type HealthLevel = 'ok' | 'warn' | 'problem' | 'info'
+export type HealthCheck = { key: string; label: string; level: HealthLevel; detail: string; href?: string }
+
+/** One plain-language line per subsystem, built only from the overview the dashboard already collects. */
+export function summarizeHealth(o: {
+  hostAvailable: boolean
+  hardware: { available: boolean; gpu: GpuSummary; sdr: SdrSummary }
+  library: LibrarySummary
+  firstBoot: FirstBootSummary & { available: boolean }
+  radio: { enabled: boolean; hostControl: boolean; error: string | null; container: { exists: boolean; running: boolean } }
+}): HealthCheck[] {
+  const out: HealthCheck[] = []
+  if (!o.hostAvailable) {
+    out.push({ key: 'host', label: 'Waypoint OS host', level: 'info', detail: 'Not running on a Waypoint OS install, so hardware, library and radio checks are unavailable.' })
+    return out
+  }
+  const fb = o.firstBoot
+  const failedSteps = fb.steps.filter((s) => s.state === 'failed' || s.state === 'error')
+  out.push(
+    !fb.available
+      ? { key: 'setup', label: 'First-boot setup', level: 'info', detail: 'No setup progress recorded.' }
+      : failedSteps.length
+        ? { key: 'setup', label: 'First-boot setup', level: 'problem', detail: `${failedSteps.map((s) => s.label).join(', ')} did not finish.` }
+        : fb.complete
+          ? { key: 'setup', label: 'First-boot setup', level: 'ok', detail: `All ${fb.total} steps are done.` }
+          : { key: 'setup', label: 'First-boot setup', level: 'warn', detail: `${fb.done} of ${fb.total} steps done; still working.` }
+  )
+  if (fb.online === false) out.push({ key: 'online', label: 'Internet', level: 'info', detail: 'Offline. Downloads wait until a connection is available.' })
+
+  const g = o.hardware.gpu
+  out.push(
+    !g.detected
+      ? { key: 'gpu', label: 'GPU', level: 'info', detail: 'No GPU found. The AI assistant runs on the CPU, which is slower.' }
+      : g.driverLoaded === false
+        ? { key: 'gpu', label: 'GPU', level: 'problem', detail: `${g.name} found but its driver is not loaded.` }
+        : g.warnings.length
+          ? { key: 'gpu', label: 'GPU', level: 'warn', detail: `${g.name}: ${g.warnings[0]}` }
+          : { key: 'gpu', label: 'GPU', level: 'ok', detail: `${g.name}${g.driverVersion ? `, driver ${g.driverVersion}` : ''}.` }
+  )
+
+  const l = o.library
+  out.push(
+    l.state === 'ready' && l.failed === 0
+      ? { key: 'library', label: 'Survival library', level: 'ok', detail: `${l.imported} books imported (${l.tier} set).`, href: '/library' }
+      : l.failed > 0
+        ? { key: 'library', label: 'Survival library', level: 'warn', detail: `${l.failed} books failed to download; they retry when online.`, href: '/library' }
+        : l.state === 'not-started'
+          ? { key: 'library', label: 'Survival library', level: 'info', detail: 'Not downloaded yet.', href: '/library' }
+          : { key: 'library', label: 'Survival library', level: 'warn', detail: `${l.state === 'importing' ? 'Importing' : 'Downloading'}: ${l.imported} of ${l.downloaded || l.tierCount || '?'} books.`, href: '/library' }
+  )
+
+  const s = o.hardware.sdr
+  out.push(
+    s.count === 0
+      ? { key: 'sdr', label: 'Radio dongle (SDR)', level: 'info', detail: 'None plugged in.' }
+      : s.needsOnlineInstall.length
+        ? { key: 'sdr', label: 'Radio dongle (SDR)', level: 'warn', detail: `${s.count} found; needs ${s.needsOnlineInstall.join(', ')} installed while online.` }
+        : { key: 'sdr', label: 'Radio dongle (SDR)', level: 'ok', detail: `${s.count} found.` }
+  )
+
+  const r = o.radio
+  out.push(
+    r.error
+      ? { key: 'radio', label: 'Radio gateway', level: 'problem', detail: r.error, href: '/settings/radio' }
+      : r.enabled && !r.container.running
+        ? { key: 'radio', label: 'Radio gateway', level: 'problem', detail: 'Turned on but not running.', href: '/settings/radio' }
+        : r.enabled
+          ? { key: 'radio', label: 'Radio gateway', level: 'ok', detail: 'Running.', href: '/settings/radio' }
+          : { key: 'radio', label: 'Radio gateway', level: 'info', detail: 'Turned off.', href: '/settings/radio' }
+  )
+  return out
+}
