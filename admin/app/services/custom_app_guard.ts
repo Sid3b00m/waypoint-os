@@ -4,7 +4,7 @@ import env from '#start/env'
 /**
  * Security guardrails for user-defined ("custom app") containers.
  *
- * project-nomad runs containers as host siblings via the mounted Docker socket (DooD), so a
+ * Waypoint OS runs containers as host siblings via the mounted Docker socket (DooD), so a
  * misconfigured bind mount or image is a real host-takeover vector. The posture here is
  * "guardrails with warnings": hard-block the genuinely catastrophic, warn-but-allow the merely
  * risky so a trusted admin keeps their power without an easy foot-gun.
@@ -40,7 +40,7 @@ function isWithin(child: string, ancestor: string): boolean {
 
 /**
  * Evaluate user-supplied bind mounts. Hard-blocks the Docker socket, core system directories,
- * and any mount at or above project-nomad's own install tree (which would expose its code/data).
+ * and any mount at or above Waypoint OS's own install tree (which would expose its code/data).
  * Warns on any host path outside the managed storage root.
  */
 export function evaluateBindMounts(
@@ -51,7 +51,7 @@ export function evaluateBindMounts(
 
   const storageRoot = getStorageRoot()
   // The install tree is the parent of the storage root (e.g. /opt/project-nomad). Mounting it —
-  // or any ancestor, up to and including `/` — would hand a container project-nomad's own files.
+  // or any ancestor, up to and including `/` — would hand a container Waypoint OS's own files.
   const installRoot = dirname(storageRoot)
 
   for (const { host_path: hostPath, container_path: containerPath } of volumes) {
@@ -89,7 +89,7 @@ export function evaluateBindMounts(
       continue
     }
 
-    // At or above project-nomad's own install tree (covers `/`, `/opt`, `/opt/project-nomad`).
+    // At or above Waypoint OS's own install tree (covers `/`, `/opt`, `/opt/project-nomad`).
     if (host === installRoot || isWithin(installRoot, host)) {
       blocked.push(
         `Mounting "${hostPath}" would expose Waypoint OS's own files and is not allowed.`
