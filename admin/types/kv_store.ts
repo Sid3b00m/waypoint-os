@@ -52,7 +52,7 @@ export const KV_STORE_SCHEMA = {
   // Metrics" entry. Dozzle is a management-compose container, not a `services` row,
   // so the per-app `custom_url` column (#991) has nothing to attach to and the link
   // would otherwise always resolve to http://<current-host>:9999 — unreachable for
-  // anyone serving NOMAD behind a proxy or a DNS name. Null keeps the port default.
+  // anyone serving Waypoint behind a proxy or a DNS name. Null keeps the port default.
   'ui.serviceLogsUrl':          'string',
   'ai.assistantCustomName':     'string',
   'gpu.type':                   'string',
@@ -77,7 +77,7 @@ export const KV_STORE_SCHEMA = {
   // request, in Ollama's duration format ("10m"). Unset inherits Ollama's 5m.
   'ai.keepAlive':               'string',
   // Sampler profile for chat replies: 'auto' | 'focused' | 'creative' | 'off'.
-  // Unset resolves to 'auto', which is NOMAD's baseline with any sampler values
+  // Unset resolves to 'auto', which is Waypoint's baseline with any sampler values
   // the model's author baked into their modelfile layered over it. 'off' sends
   // no sampler settings at all, the behaviour from before the setting existed.
   'ai.responseStyle':           'string',

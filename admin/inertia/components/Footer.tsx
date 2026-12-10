@@ -17,7 +17,7 @@ export default function Footer() {
         </p>
         <span className="text-gray-300">|</span>
         <a href="/settings/about" className="text-sm/6 text-text-secondary hover:text-desert-green hover:underline">
-          Based on Project N.O.M.A.D.&trade; by Crosstalk Solutions
+          About &amp; open-source notices
         </a>
         <span className="text-gray-300">|</span>
         <button

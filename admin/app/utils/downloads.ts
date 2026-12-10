@@ -17,6 +17,7 @@ import {
   isMatchingResume,
 } from './download_integrity.js'
 import { statfs } from 'fs/promises'
+import { WAYPOINT_USER_AGENT } from '../../constants/misc.js'
 
 async function getFreeBytesAt(dir: string): Promise<number | null> {
   try {
@@ -57,7 +58,7 @@ export class InsufficientDiskSpaceError extends Error {
 // User-Agent per Wikimedia's UA policy. Identify ourselves descriptively so
 // those downloads succeed.
 const DOWNLOAD_HEADERS: Record<string, string> = {
-  'User-Agent': 'ProjectNOMAD/1.0 (+https://projectnomad.us)',
+  'User-Agent': WAYPOINT_USER_AGENT,
 }
 
 /**
@@ -114,8 +115,7 @@ export async function doResumableDownload({
     const status = error?.response?.status
     if (status === 401 || status === 403) {
       throw new GatedContentAuthError(
-        'This content is hosted by Project NOMAD and requires an official release build. ' +
-          `The download server rejected this install's credentials (HTTP ${status}).`
+        `The download server refused access to this file (HTTP ${status}). It may require an account or key that Waypoint OS does not have.`
       )
     }
     throw error

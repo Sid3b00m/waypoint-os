@@ -189,7 +189,7 @@ def main():
     catalog = {
         "spec_version": S.SPEC_VERSION,
         "id": "nomad-survival-library",
-        "name": "NOMAD Free Survival Library",
+        "name": "Waypoint Free Survival Library",
         "description": "Free survival, homesteading, first-aid, food-preservation, radio and preparedness books: US government works, US public domain, CC BY-SA Wikibooks, plus two free-for-personal-use Hesperian guides fetched from their source.",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "item_count": len(ok),

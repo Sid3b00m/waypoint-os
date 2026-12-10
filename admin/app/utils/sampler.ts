@@ -67,7 +67,7 @@ export function readModelfileSamplers(parameters: unknown): SamplerProfile {
 /**
  * The sampler settings to send for one request.
  *
- * `off` sends nothing. `auto` is NOMAD's baseline with the model author's own
+ * `off` sends nothing. `auto` is Waypoint's baseline with the model author's own
  * values layered over it, which in practice means the model keeps its tuned
  * temperature and top_p and gains the min_p it was missing. `focused` and
  * `creative` are explicit user choices and replace the model's values outright,

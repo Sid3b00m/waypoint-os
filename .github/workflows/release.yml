@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: check-auth
         id: check-auth
-        run: echo "is_authorized=${{ contains(secrets.DEPLOYMENT_AUTHORIZED_USERS, github.triggering_actor) }}" >> $GITHUB_OUTPUT
+        run: echo "is_authorized=${{ github.triggering_actor == github.repository_owner }}" >> $GITHUB_OUTPUT
   release:
     name: Release
     needs: check_authorization

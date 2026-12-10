@@ -38,7 +38,7 @@ import { UnrecoverableError } from 'bullmq'
 /**
  * Qdrant filter that hides the developer eval corpus from every read path that
  * enumerates the *user's* knowledge base. The fixtures share this collection
- * (NOMAD collections are a payload tag), so without this they would show up as
+ * (Waypoint collections are a payload tag), so without this they would show up as
  * broken files in the KB UI and skew the ingest-health warnings.
  */
 const EXCLUDE_EVAL_FILTER = {
@@ -1345,7 +1345,7 @@ export class RagService {
 
       // Use Qdrant's facet API to enumerate distinct `source` values in one
       // call. The previous scroll-loop walked every point in the collection
-      // (3M+ on a fully-ingested NOMAD) just to learn the ~40 unique sources,
+      // (3M+ on a fully-ingested Waypoint) just to learn the ~40 unique sources,
       // which made this endpoint take 50+ seconds. Facet returns the unique
       // values directly. `exact: true` so the count we'll reuse for warnings
       // matches what would be reported by an exhaustive walk.
@@ -1821,7 +1821,7 @@ export class RagService {
    * banner appears when the user hasn't yet picked a global ingest policy
    * (`rag.defaultIngestPolicy` unset) and the scanner has actually seen at
    * least one embeddable file — i.e., the prompt is actionable, not theoretical
-   * on a freshly-installed empty NOMAD.
+   * on a freshly-installed empty Waypoint.
    *
    * Once the user picks a policy (Always or Manual) via the banner buttons or
    * the KB modal toggle, `shouldPrompt` flips to false for good.
@@ -1862,7 +1862,7 @@ export class RagService {
       )
 
       // Per-source chunk count via Qdrant's facet API. Was a full scroll of
-      // every point in the collection, which on a fully-ingested NOMAD takes
+      // every point in the collection, which on a fully-ingested Waypoint takes
       // ~50s for a 3M-point KB just to count ~40 sources. Facet returns the
       // distinct values + counts in a single call. `exact: true` because the
       // counts feed Warning A's zero_chunks decision — approximate counts

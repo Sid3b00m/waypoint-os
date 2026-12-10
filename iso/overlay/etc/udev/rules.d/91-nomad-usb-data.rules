@@ -1,2 +1,2 @@
-# Project Nomad: a drive labelled NOMAD-DATA triggers an offline content import.
+# Waypoint OS: a drive labelled NOMAD-DATA triggers an offline content import.
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="NOMAD-DATA", RUN+="/usr/bin/systemctl --no-block start nomad-usb-import.service"

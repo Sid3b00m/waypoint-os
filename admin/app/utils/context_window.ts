@@ -128,7 +128,7 @@ const KV_BYTES_PER_ELEMENT = 2
  *
  * For llama3:8b that is 2 x 32 x 8 x 128 x 2 = 128 KiB per token, so an 8k
  * window costs 1 GiB — which is why "just set num_ctx high" is not free advice
- * on the hardware NOMAD targets.
+ * on the hardware Waypoint targets.
  *
  * Returns undefined when the metadata is missing (non-Ollama backend, or an
  * architecture that names its keys differently), leaving the caller to fall back

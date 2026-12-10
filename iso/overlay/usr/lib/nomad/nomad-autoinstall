@@ -16,7 +16,7 @@ if [[ -z $DISK ]]; then
   DISK=$(lsblk -dnbo NAME,SIZE,TYPE,RM | awk -v b="$bootdev" '$3=="disk" && $4==0 && $1!=b && $1!~/^(loop|sr|zram)/ && $2>=20e9 {print $2, "/dev/"$1}' | sort -rn | head -1 | cut -d' ' -f2)
 fi
 [[ -b ${DISK:-} ]] || { echo "!! no suitable target disk found (need >= 20 GB, non-removable). Use nomad.disk=/dev/XXX"; exit 1; }
-echo "==> Project Nomad automatic install to $DISK ($(lsblk -dno SIZE,MODEL "$DISK")) - ALL DATA ON IT WILL BE ERASED"
+echo "==> Waypoint OS automatic install to $DISK ($(lsblk -dno SIZE,MODEL "$DISK")) - ALL DATA ON IT WILL BE ERASED"
 for i in 10 9 8 7 6 5 4 3 2 1; do echo -n "$i "; sleep 1; done; echo
 P=$DISK; [[ $DISK =~ (nvme|mmcblk|loop) ]] && P=${DISK}p
 umount -R /target 2>/dev/null || true; swapoff -a || true

@@ -112,7 +112,7 @@ export class ContextWindowService {
    * Prefers the VRAM figure Ollama itself reports at startup — it is the number
    * that actually governs whether a window fits, and it already accounts for
    * whichever device Ollama chose. Falls back to a conservative share of system
-   * RAM for CPU-only hosts, which is the low end of the hardware NOMAD targets
+   * RAM for CPU-only hosts, which is the low end of the hardware Waypoint targets
    * and precisely where getting this wrong hurts most.
    */
   private async _availableBytes(): Promise<number | undefined> {
@@ -153,7 +153,7 @@ export class ContextWindowService {
 }
 
 /**
- * Share of system RAM assumed available for CPU inference. The rest of the NOMAD
+ * Share of system RAM assumed available for CPU inference. The rest of the Waypoint
  * stack (MySQL, Redis, Qdrant, Kiwix, the admin app itself) lives in the same
  * pool, and a machine that starts swapping is worse than one with a small window.
  */

@@ -1,13 +1,13 @@
-# NOMAD AI Quality Harness
+# Waypoint AI Quality Harness
 
-A reproducible way to measure whether NOMAD's RAG pipeline is getting better or
+A reproducible way to measure whether Waypoint's RAG pipeline is getting better or
 worse, and to tell a **code regression** apart from **a small model on modest
 hardware being asked too much**.
 
 This is a developer tool. There is no UI, nothing is user-facing, and none of it
 runs in production.
 
-> **Throughput is out of scope.** tokens/sec, time-to-first-token, and the NOMAD
+> **Throughput is out of scope.** tokens/sec, time-to-first-token, and the Waypoint
 > Score belong to `node ace benchmark:run`. Nothing here is comparable across
 > machines and nothing here should ever be, because every developer and every
 > user has different hardware. This measures *quality* only.
@@ -90,7 +90,7 @@ non-answer cannot pass.
 |---|---|---|
 | `oracle` | The golden's own documents, injected verbatim | **The model.** Retrieval was perfect by construction, so this is the model's ceiling with this prompt. |
 | `e2e` | Whatever real retrieval found | The actual product experience. |
-| `noretrieval` | Nothing | The model's parametric baseline — what it knows without NOMAD. |
+| `noretrieval` | Nothing | The model's parametric baseline — what it knows without Waypoint. |
 
 Read the decomposition it prints:
 
@@ -120,7 +120,7 @@ node ace eval:corpus --ingest    # wipe and rebuild (always a full rebuild)
 node ace eval:corpus --reset     # remove every eval chunk
 ```
 
-Ingest goes through NOMAD's **real** `RagService.embedAndStoreText`, so chunk
+Ingest goes through Waypoint's **real** `RagService.embedAndStoreText`, so chunk
 size, the token-estimate ratio, the `search_document:` prefix, and the embedding
 model are all inside the measurement. Change any of them and the score moves —
 which is the point.
@@ -130,7 +130,7 @@ which is the point.
 **The eval corpus is not a separate Qdrant collection.** It lives in the same
 `nomad_knowledge_base` collection as your real documents, tagged with the
 reserved payload value `collection: __nomad_eval__`. That is not a shortcut —
-NOMAD "collections" *are* payload tags rather than separate Qdrant collections,
+Waypoint "collections" *are* payload tags rather than separate Qdrant collections,
 so using the tag means the harness exercises the same filter path production
 chat uses, with no production code changed to accommodate it.
 
@@ -157,7 +157,7 @@ filtered:    0.522  water-river-song.md  [eval]
 resolved back to a corpus document by path. Anything outside
 `tests/eval/corpus/` is counted as an unresolved chunk, and a non-zero count
 prints an error and exits 1 rather than quietly reporting a score. The check is
-on the resolved path, not the file extension — NOMAD embeds its own
+on the resolved path, not the file extension — Waypoint embeds its own
 `admin/docs/*.md` into the knowledge base on first run, so an extension check
 would have accepted a leaked `faq.md` as the plausible document id "faq".
 See `tests/unit/eval_source_guard.spec.ts`.
@@ -267,7 +267,7 @@ manufacture a regression. Re-baseline instead.
 
 ## The corpus and the goldens
 
-- `corpus/*.md` — 28 short documents across NOMAD's real domains, plus six
+- `corpus/*.md` — 28 short documents across Waypoint's real domains, plus six
   `distractor-*` documents (Project Gutenberg excerpts, the Python tutorial, MDN
   pages). The distractors stand in for a library with general prose in it, where
   something is always semantically near the question. Sources and licences are
@@ -367,7 +367,7 @@ bugs with different fixes, and before these metrics existed they were
 indistinguishable.
 
 `promptTokenError` gates the estimator that every one of those trims is decided
-against. NOMAD cannot tokenize exactly (no vocabulary offline, and Ollama exposes
+against. Waypoint cannot tokenize exactly (no vocabulary offline, and Ollama exposes
 no tokenize endpoint), so it estimates and calibrates per model from the real
 counts the backend reports. If this drifts, the budget is being enforced against
 a number that is no longer true. Measured at ~4.6% on llama3:8b.
@@ -388,7 +388,7 @@ Read these before trusting a number.
 
 1. **The corpus is small, so retrieval recall has little headroom.** 28
    documents produce 29 chunks; retrieving the top 5 means retrieving 17% of the
-   entire corpus on every query. Real NOMAD knowledge bases hold millions of
+   entire corpus on every query. Real Waypoint knowledge bases hold millions of
    chunks. `recall@5` therefore sits near 0.99 and cannot detect a modest
    retrieval regression. The metrics that *do* have headroom on this corpus are
    `recall@1`, `precision@k`, `nonEmptyRateOnRefusal`, and the score

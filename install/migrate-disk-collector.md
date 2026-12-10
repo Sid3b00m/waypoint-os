@@ -1,6 +1,6 @@
-# Project NOMAD — About the Disk Collector Migration Script
+# Waypoint OS — About the Disk Collector Migration Script
 
-This script migrates your Project NOMAD installation from the old host-based disk info collector to the new disk-collector sidecar. It modifies `/opt/project-nomad/compose.yml` to add the new service and remove the old bind mount, then restarts the full compose stack to apply the changes.
+This script migrates your Waypoint OS installation from the old host-based disk info collector to the new disk-collector sidecar. It modifies `/opt/project-nomad/compose.yml` to add the new service and remove the old bind mount, then restarts the full compose stack to apply the changes.
 
 ### Why the Migration?
 The new disk-collector sidecar provides a more robust and scalable way to collect disk information from the host. It removes the original bind mount to `/tmp/nomad-disk-info.json`, which was fragile and prone to issues on host reboots.
@@ -28,7 +28,7 @@ Here's the disk-collector service configuration to add to your `compose.yml`:
 
 ```yml
   disk-collector:
-    image: ghcr.io/crosstalk-solutions/project-nomad-disk-collector:latest
+    image: ghcr.io/sid3b00m/waypoint-os-disk-collector:latest
     pull_policy: always
     container_name: nomad_disk_collector
     restart: unless-stopped

@@ -5,13 +5,13 @@ into an offline knowledge box: Wikipedia, a free survival and homesteading libra
 you can add your own books to, a local AI assistant, maps, SDR receivers and an optional AI-over-radio
 gateway. Install it, plug in a network cable once, and it sets itself up.
 
-> **Credit.** Waypoint OS is built on **[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad)
-> by [Crosstalk Solutions](https://www.projectnomad.us)** (Apache-2.0). The Command Center dashboard,
-> the management stack and most of the app catalog are theirs; upstream history is kept in this repo.
-> This is an unofficial derivative, not affiliated with or endorsed by Crosstalk Solutions.
-> The original README is in [README.upstream.md](README.upstream.md). See [NOTICE](NOTICE).
+> **License and credit.** Waypoint OS is Apache-2.0, copyright Ryan Phillips and Waypoint OS
+> contributors. It is a derivative of an Apache-2.0 project by Crosstalk Solutions, LLC (upstream
+> history is kept in this repo); the required attribution and trademark notice are in [NOTICE](NOTICE).
+> Waypoint OS is not affiliated with or endorsed by Crosstalk Solutions. Third-party licenses:
+> [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-## What's added on top of Project N.O.M.A.D.
+## What Waypoint OS adds to the upstream Command Center
 | Area | What | Where |
 |---|---|---|
 | Installable ISO | Hybrid BIOS + UEFI (Secure Boot shim) live ISO, Calamares graphical installer, one-click unattended install, offline apt pool for GPU drivers, preloaded containers | [`iso/`](iso/README.md) |
@@ -59,7 +59,8 @@ port 8420). Its admin UI is only on the box at 127.0.0.1:8421, with a random pas
 `/etc/nomad/credentials.env`. Known limits: the Command Center has no login (same as upstream). The radio gateway needs internet once (about 1 GB) or a
 `radio-ai-gateway.tar` on a `NOMAD-DATA` USB drive. The Hardware tile showed the driver version as "86"
 on the open NVIDIA module in test4; fixed in this tree (`nomad-gpu-apply` now reads `/sys/module/nvidia/version`).
-Some upstream pages still say Project N.O.M.A.D.
+Internal names (the `nomad` user, `/etc/nomad`, `nomad_*` containers, `nomad-*` units, `NOMAD_*`
+variables, `NOMAD-DATA` drives) are kept from upstream so installed boxes and scripts keep working.
 
 ## Content and licensing rules
 Only content that may legally be redistributed is listed, and the device fetches it from the original
@@ -69,4 +70,6 @@ repository and the ISO. Nothing in this repo contains book files, AI models or Z
 upstream's small test ZIMs in `install/`.
 
 ## License
-Apache License 2.0 ([LICENSE](LICENSE)), same as upstream Project N.O.M.A.D.; `radio-ai-gateway/` is MIT.
+Apache License 2.0 ([LICENSE](LICENSE)) with [NOTICE](NOTICE); `radio-ai-gateway/` is MIT;
+`zim-helper/` is GPL-3.0 (a separate program, see its README). Bundled and fetched third-party
+software keeps its own license: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

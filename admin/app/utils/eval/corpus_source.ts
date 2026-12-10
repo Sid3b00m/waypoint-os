@@ -8,7 +8,7 @@ export const EVAL_CORPUS_DIR = 'tests/eval/corpus'
  * null if the chunk did not come from the eval corpus.
  *
  * The eval corpus shares the `nomad_knowledge_base` Qdrant collection with the
- * developer's real documents — NOMAD "collections" are a payload tag, not
+ * developer's real documents — Waypoint "collections" are a payload tag, not
  * separate Qdrant collections — and is isolated by a
  * `collection: __nomad_eval__` filter that Qdrant applies during search. That
  * filter does hold, but a harness whose every number depends on a filter should
@@ -17,7 +17,7 @@ export const EVAL_CORPUS_DIR = 'tests/eval/corpus'
  * count is non-zero.
  *
  * The check is on the resolved **path**, not the file extension. An earlier
- * version accepted any `*.md`, which was worse than useless here: NOMAD embeds
+ * version accepted any `*.md`, which was worse than useless here: Waypoint embeds
  * its own `admin/docs/*.md` into the knowledge base on first run, so a leaked
  * `faq.md` would have resolved to the plausible-looking document id "faq", been
  * counted as a merely-irrelevant chunk, and quietly depressed precision with no

@@ -233,7 +233,7 @@ test('inventing an answer to an out-of-corpus question is scored incorrect', () 
 })
 
 test('hedging on an answerable question is scored incorrect', () => {
-  // The exact regression that started NOMAD's RAG work: the model has good
+  // The exact regression that started Waypoint's RAG work: the model has good
   // context and hedges anyway.
   const s = scoreAnswer({
     answer: "I couldn't find specific context, but generally you boil water.",

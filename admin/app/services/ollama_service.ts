@@ -51,7 +51,7 @@ export type NomadModelInfo = {
   modelfileNumCtx?: number
   /**
    * Sampler values baked into the modelfile, if the author set any. Under the
-   * `auto` response style these beat NOMAD's own preset key by key, so a model
+   * `auto` response style these beat Waypoint's own preset key by key, so a model
    * tuned by its author keeps its tuning and only gains the settings it lacked.
    */
   modelfileSamplers?: SamplerProfile
@@ -1395,6 +1395,10 @@ export class OllamaService {
       logger.info('[OllamaService] Fetching fresh available models from API')
 
       const baseUrl = env.get('NOMAD_API_URL') || NOMAD_API_DEFAULT_BASE_URL
+      if (!baseUrl) {
+        // No curated-models API configured (Waypoint OS default): use the built-in list.
+        return null
+      }
       const fullUrl = new URL(NOMAD_MODELS_API_PATH, baseUrl).toString()
 
       const response = await axios.get(fullUrl, { timeout: 10000 })

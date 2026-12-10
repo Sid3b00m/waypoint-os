@@ -1,7 +1,7 @@
 # nomad-translate
 
 Offline machine translation for the Information Library, shipped as a Supply
-Depot app. Issue [#1272](https://github.com/Crosstalk-Solutions/project-nomad/issues/1272).
+Depot app. Issue [#1272](https://github.com/Sid3b00m/waypoint-os/issues/1272).
 
 A path-preserving reverse proxy in front of `kiwix-serve`. Everything is
 forwarded byte for byte on the paths Kiwix already uses; only `text/html` under
@@ -81,7 +81,7 @@ pulls cleanly on ARM and dies at start.
 The `bergamot` wheel needs AVX. On a CPU without it (Celeron N5105, N100-class
 mini PCs) importing it dies with `Illegal instruction` (exit 132), which used to
 crash-loop the container on every translated page
-([#1512](https://github.com/Crosstalk-Solutions/project-nomad/issues/1512)).
+([#1512](https://github.com/Sid3b00m/waypoint-os/issues/1512)).
 At startup the proxy now tries the import once in a child process; if that
 fails it offers no languages, forwards the library untranslated, and shows
 "translation unavailable" with the reason in the bar and the container log.

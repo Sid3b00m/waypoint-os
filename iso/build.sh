@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Waypoint OS (Project Nomad clone) - live/installer ISO build (Ubuntu 26.04 + Calamares + preloaded Nomad stack)
+# Waypoint OS - live/installer ISO build (Ubuntu 26.04 + Calamares + preloaded container stack)
 # Usage: sudo ./build.sh [all|rootfs|configure|pool|images|squashfs|iso|clean]   (default: all)
 # Requires a Debian/Ubuntu build host with: mmdebstrap xorriso squashfs-tools mtools dosfstools
 #   grub-pc-bin grub-efi-amd64-bin skopeo ubuntu-keyring (scripts/host-deps.sh installs them)
@@ -47,6 +47,11 @@ stage_rootfs(){
 stage_configure(){
   log "configure: overlay + chroot setup"
   cp -a --no-preserve=ownership "$HERE/overlay/." "$ROOTFS/"
+  # License texts and attributions (Apache-2.0 NOTICE, third-party licenses) on the installed system.
+  install -d "$ROOTFS/usr/share/doc/waypoint-os"
+  for f in LICENSE NOTICE THIRD_PARTY_LICENSES.md; do
+    [[ -f $NOMAD_SRC/$f ]] && install -m644 "$NOMAD_SRC/$f" "$ROOTFS/usr/share/doc/waypoint-os/"
+  done
   mkdir -p "$ROOTFS/usr/share/nomad"
   rm -rf "$ROOTFS/usr/lib/nomad/hwdetect"; cp -a "$HERE/hwdetect" "$ROOTFS/usr/lib/nomad/hwdetect"
   rm -rf "$ROOTFS/usr/lib/nomad/hwdetect/tests" "$ROOTFS/usr/lib/nomad/hwdetect/__pycache__"
@@ -107,11 +112,22 @@ stage_pool(){
 stage_images(){
   log "images: docker-archive tarballs via skopeo (no daemon)"
   local admin_ref; admin_ref=$(awk '$1=="admin"{print $2}' "$HERE/config/images.list")
+  mkdir -p "$WORK/images"
   if [[ $admin_ref == build:* ]]; then
     if [[ ! -s $WORK/images/admin.tar || ${REBUILD_ADMIN:-0} == 1 ]]; then
       bash "$HERE/scripts/build-admin-image.sh" "$NOMAD_SRC" "$WORK/images/admin.tar" "${admin_ref#build:}"
     fi
   fi
+  # Sidecars are built from install/ in our tree (not pulled from the upstream project's registry).
+  local name ctx ref
+  for name in updater disk-collector; do
+    ref=$(awk -v n="$name" '$1==n{print $2}' "$HERE/config/images.list")
+    [[ $ref == build:* ]] || continue
+    case $name in updater) ctx=install/sidecar-updater ;; disk-collector) ctx=install/sidecar-disk-collector ;; esac
+    if [[ ! -s $WORK/images/$name.tar || ${REBUILD_ADMIN:-0} == 1 ]]; then
+      bash "$HERE/scripts/build-context-image.sh" "$NOMAD_SRC/$ctx" "$WORK/images/$name.tar" "${ref#build:}"
+    fi
+  done
   "$HERE/scripts/fetch-images.sh" "$HERE/config/images.list" "$WORK/images"
   cp "$WORK/images/images.lock" "$HERE/config/images.lock"
   mkdir -p "$ROOTFS/usr/share/nomad/images"

@@ -1,4 +1,4 @@
-# Project Nomad first-boot content manifest. Nothing here is on the ISO: each pack is fetched online
+# Waypoint OS first-boot content manifest. Nothing here is on the ISO: each pack is fetched online
 # at first boot (through the Command Center's own resumable download queue where it has one) or
 # imported from a USB drive labelled NOMAD-DATA. Edit NOMAD_CONTENT_PACKS in /etc/nomad/nomad.conf
 # to pick packs ("default" = every pack with default: true).

@@ -1,5 +1,5 @@
 /**
- * Log rotation for the containers NOMAD creates.
+ * Log rotation for the containers Waypoint creates.
  *
  * Docker's default `json-file` driver keeps every line a container ever writes,
  * in one file, forever. On a small root disk that is an outage waiting to happen:

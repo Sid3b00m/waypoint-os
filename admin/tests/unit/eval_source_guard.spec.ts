@@ -10,7 +10,7 @@
  * `docIdFromSource` is that proof: anything it cannot resolve to a corpus
  * document is counted as an unresolved chunk, and a non-zero count fails the
  * run. These tests exist because the first version checked only for a `.md`
- * extension, which silently accepted a developer's own markdown — and NOMAD
+ * extension, which silently accepted a developer's own markdown — and Waypoint
  * embeds its own `admin/docs/*.md` on first run, so that was not hypothetical.
  *
  *   npm run test:eval
@@ -36,7 +36,7 @@ test('resolves every corpus document to its filename without the extension', () 
 })
 
 test("rejects the developer's own markdown, even though it ends in .md", () => {
-  // The regression this guard exists for. NOMAD embeds admin/docs/*.md into the
+  // The regression this guard exists for. Waypoint embeds admin/docs/*.md into the
   // knowledge base on first run, so if the collection filter ever leaked, this
   // is the exact shape that would come back. Resolving it to "faq" would have
   // been counted as a merely-irrelevant chunk and quietly lowered precision

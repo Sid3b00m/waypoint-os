@@ -38,6 +38,7 @@ import { invalidateAssistantNameCache } from '../../config/inertia.js'
 import { invalidateMinRelevanceCache } from '../utils/rag_relevance.js'
 import { invalidateResponseStyleCache } from '../utils/response_style.js'
 import { KiwixLibraryService } from '#services/kiwix_library_service'
+import { WAYPOINT_GITHUB_URL, WAYPOINT_RELEASES_API_URL } from '../../constants/misc.js'
 
 @inject()
 export class SystemService {
@@ -53,14 +54,12 @@ export class SystemService {
 
   async getInternetStatus(): Promise<boolean> {
     // Primary endpoint stays Cloudflare's privacy-respecting utility endpoint.
-    // The fallbacks are hosts the application already contacts elsewhere
-    // (GitHub API for update checks, the Project NOMAD API for release-note
-    // subscriptions), so no new third-party services are introduced. They exist
-    // to avoid false "offline" reports on networks that block 1.1.1.1.
+    // The fallback is a host the application already contacts for update checks
+    // (GitHub API), so no new third-party services are introduced. It exists to
+    // avoid false "offline" reports on networks that block 1.1.1.1.
     const DEFAULT_TEST_URLS = [
       'https://1.1.1.1/cdn-cgi/trace',
       'https://api.github.com',
-      'https://api.projectnomad.us',
     ]
     const MAX_ATTEMPTS = 3
 
@@ -644,7 +643,7 @@ export class SystemService {
         } else {
           // si.graphics() returned usable controllers and no GPU runtime is expected
           // (host install, not Docker). A controller here says a GPU exists, not
-          // that anything can use it: NOMAD only has CUDA and ROCm paths, so an
+          // that anything can use it: Waypoint only has CUDA and ROCm paths, so an
           // Intel-only box (Core Ultra iGPU, for example) can never accelerate
           // Ollama. Reporting 'ok' from the bare presence of a controller is what
           // let such a box show a healthy GPU while inference ran CPU-only (#1325).
@@ -657,7 +656,7 @@ export class SystemService {
             gpuHealth.gpuVendor = unacceleratedVendor
             gpuHealth.ollamaGpuAccessible = false
             logger.warn(
-              `GPU present (${unacceleratedVendor}) but NOMAD has no acceleration path for it; the AI Assistant will run on CPU`
+              `GPU present (${unacceleratedVendor}) but Waypoint has no acceleration path for it; the AI Assistant will run on CPU`
             )
           } else {
             gpuHealth.status = 'ok'
@@ -713,14 +712,14 @@ export class SystemService {
       let latestVersion: string
       if (earlyAccess) {
         const response = await axios.get(
-          'https://api.github.com/repos/Crosstalk-Solutions/project-nomad/releases',
+          WAYPOINT_RELEASES_API_URL,
           { headers: { Accept: 'application/vnd.github+json' }, timeout: 5000 }
         )
         if (!response?.data?.length) throw new Error('No releases found')
         latestVersion = response.data[0].tag_name.replace(/^v/, '').trim()
       } else {
         const response = await axios.get(
-          'https://api.github.com/repos/Crosstalk-Solutions/project-nomad/releases/latest',
+          `${WAYPOINT_RELEASES_API_URL}/latest`,
           { headers: { Accept: 'application/vnd.github+json' }, timeout: 5000 }
         )
         if (!response?.data?.tag_name) throw new Error('Invalid response from GitHub API')
@@ -756,31 +755,14 @@ export class SystemService {
     }
   }
 
-  async subscribeToReleaseNotes(email: string): Promise<{ success: boolean; message: string }> {
-    try {
-      const response = await axios.post(
-        'https://api.projectnomad.us/api/v1/lists/release-notes/subscribe',
-        { email },
-        { timeout: 5000 }
-      )
-
-      if (response.status === 200) {
-        return {
-          success: true,
-          message: 'Successfully subscribed to release notes',
-        }
-      }
-
-      return {
-        success: false,
-        message: `Failed to subscribe: ${response.statusText}`,
-      }
-    } catch (error) {
-      logger.error('Error subscribing to release notes:', error)
-      return {
-        success: false,
-        message: `Failed to subscribe: ${error instanceof Error ? error.message : error}`,
-      }
+  /**
+   * Release-note e-mails were a hosted service of the upstream project. Waypoint OS
+   * has no mailing list: releases are published on GitHub.
+   */
+  async subscribeToReleaseNotes(_email: string): Promise<{ success: boolean; message: string }> {
+    return {
+      success: false,
+      message: `Waypoint OS has no release-note mailing list. Watch releases at ${WAYPOINT_GITHUB_URL}/releases.`,
     }
   }
 
@@ -818,7 +800,7 @@ export class SystemService {
     const isEnabled = (v: any) => v === true || v === 'true'
 
     const lines: string[] = [
-      'Project NOMAD Debug Info',
+      'Waypoint OS Debug Info',
       '========================',
       `App Version: ${appVersion}`,
       `Environment: ${environment}`,

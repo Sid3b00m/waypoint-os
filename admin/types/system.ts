@@ -7,7 +7,7 @@ export type GpuHealthStatus = {
   ollamaGpuAccessible: boolean
   /**
    * 'intel' only ever accompanies status 'unsupported': a GPU is present but
-   * NOMAD ships no acceleration path for it, so inference runs on CPU.
+   * Waypoint ships no acceleration path for it, so inference runs on CPU.
    */
   gpuVendor?: 'nvidia' | 'amd' | 'intel'
   /**

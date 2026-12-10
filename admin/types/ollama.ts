@@ -74,7 +74,7 @@ export type NomadChatResponse = {
  * The four sampler profiles offered as "Response Style" in Settings > Models.
  *
  * `auto` is the default and the only one that defers to the model: a value the
- * model author baked into their modelfile wins over NOMAD's baseline, key by
+ * model author baked into their modelfile wins over Waypoint's baseline, key by
  * key. `focused` and `creative` are deliberate user overrides and replace those
  * values wholesale. `off` sends no sampler settings at all, reproducing the
  * pre-setting behaviour and giving a bug report somewhere clean to start.

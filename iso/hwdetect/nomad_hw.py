@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Project Nomad hardware detection: GPUs (driver branch + Ollama variant) and SDRs.
+"""Waypoint OS hardware detection: GPUs (driver branch + Ollama variant) and SDRs.
 
 Pure-Python, stdlib only, so it runs on the minimal base and in unit tests.
 Data tables live in ./data (see README in iso/). Every decision is a lookup, not a guess:

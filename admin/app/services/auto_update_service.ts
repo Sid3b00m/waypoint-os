@@ -10,6 +10,7 @@ import { SystemService } from '#services/system_service'
 import { SystemUpdateService } from '#services/system_update_service'
 import { ContainerRegistryService } from '#services/container_registry_service'
 import { isNewerVersion, parseMajorVersion } from '../utils/version.js'
+import { WAYPOINT_ADMIN_IMAGE_REPO, WAYPOINT_RELEASES_API_URL } from '../../constants/misc.js'
 import { isWithinWindow as isWithinWindowUtil } from '../utils/update_window.js'
 import {
   checkImageDiskSpace,
@@ -17,9 +18,9 @@ import {
   type PreflightResult,
 } from '../utils/image_disk_preflight.js'
 
-/** Docker image repository for the NOMAD admin/core image (tag applied per-release). */
-const NOMAD_IMAGE_REPO = 'ghcr.io/crosstalk-solutions/project-nomad'
-const RELEASES_URL = 'https://api.github.com/repos/Crosstalk-Solutions/project-nomad/releases'
+/** Docker image repository for the Waypoint OS Command Center image (tag applied per-release). */
+const NOMAD_IMAGE_REPO = WAYPOINT_ADMIN_IMAGE_REPO
+const RELEASES_URL = WAYPOINT_RELEASES_API_URL
 
 /** Defaults for user-configurable settings (server-local time window + cool-off). */
 const DEFAULT_WINDOW_START = '02:00'
@@ -118,7 +119,7 @@ export interface AutoUpdateStatus extends AutoUpdateConfig {
 }
 
 /**
- * Decision + safety layer for automatic updates of the NOMAD application itself.
+ * Decision + safety layer for automatic updates of the Waypoint application itself.
  *
  * It does NOT recreate containers — that remains the sidecar's job. This service
  * decides *whether* an update should run right now (opt-in, in-window, an eligible
@@ -196,7 +197,7 @@ export class AutoUpdateService {
   }
 
   /**
-   * Fetch the published GitHub releases for the NOMAD repo, cached in-process.
+   * Fetch the published GitHub releases for the Waypoint repo, cached in-process.
    * A successful result is reused for {@link RELEASES_CACHE_TTL_MS} so repeated
    * status-page loads don't each hit (and risk rate-limiting) the unauthenticated
    * GitHub API. A recent failure is negatively cached for {@link RELEASES_FAILURE_TTL_MS}

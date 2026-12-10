@@ -32,23 +32,21 @@ export default function AboutPage({ waypoint }: { waypoint: WaypointOverview }) 
           </section>
 
           <section className="mb-8" data-testid="about-credit">
-            <h2 className="text-2xl font-semibold mb-3">Credits</h2>
+            <h2 className="text-2xl font-semibold mb-3">License and credits</h2>
             <p className="mb-3">
-              Waypoint OS is an unofficial, independent build based on{' '}
-              <a className="text-blue-600 hover:underline" href="https://github.com/CrosstalkSolutions/project-nomad" target="_blank" rel="noopener noreferrer">
-                Project N.O.M.A.D.
-              </a>{' '}
-              by <span className="font-semibold">Crosstalk Solutions, LLC</span>. The Command Center, the Supply Depot
-              app catalog and most of this dashboard are their work. Project NOMAD&trade; is their trademark; Waypoint OS is
-              not affiliated with or endorsed by Crosstalk Solutions.
+              Waypoint OS is free and open source under the Apache License 2.0. Copyright Ryan Phillips and Waypoint OS
+              contributors. It is a derivative of an Apache-2.0 project by Crosstalk Solutions, LLC; the attribution and
+              trademark notice required by that license are in the NOTICE file (shipped at
+              /usr/share/doc/waypoint-os/NOTICE and in the{' '}
+              <a className="text-blue-600 hover:underline" href="https://github.com/Sid3b00m/waypoint-os/blob/main/NOTICE" target="_blank" rel="noopener noreferrer">
+                source repository
+              </a>
+              ). Waypoint OS is not affiliated with or endorsed by Crosstalk Solutions.
             </p>
-            <a href="https://www.crosstalksolutions.com" target="_blank" rel="noopener noreferrer">
-              <img src="/powered_by_crosstalk.svg" alt="Powered by Crosstalk Solutions" className="h-12" />
-            </a>
             <p className="mt-3 text-sm text-text-secondary">
-              Licensed under the Apache License 2.0, same as upstream. See Legal Notices for third-party software.
-              Survival library titles keep their own licenses (US government works, public domain, CC BY-SA).
-              Not an official Ubuntu release.
+              Third-party software keeps its own licenses: see Legal Notices and THIRD_PARTY_LICENSES.md. Survival
+              library titles keep their own licenses (US government works, public domain, CC BY-SA). Not an official
+              Ubuntu release.
             </p>
           </section>
         </main>

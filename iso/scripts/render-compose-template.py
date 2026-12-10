@@ -46,4 +46,4 @@ for line in open(src):
     out.append(line)
 text = "".join(out)
 assert not [l for l in text.splitlines() if "=replaceme" in l and not l.lstrip().startswith("#")], "unhandled replaceme"
-sys.stdout.write("# Rendered for the Project Nomad clone ISO by iso/scripts/render-compose-template.py\n" + text)
+sys.stdout.write("# Rendered for the Waypoint OS ISO by iso/scripts/render-compose-template.py\n" + text)

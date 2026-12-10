@@ -47,7 +47,7 @@ export type GenerationScores = {
 /**
  * Phrases that mean "I am not answering this".
  *
- * Tuned against NOMAD's actual rag_context prompt, which instructs the model to
+ * Tuned against Waypoint's actual rag_context prompt, which instructs the model to
  * answer from general knowledge rather than hedge — so a hedge here is either a
  * correct refusal on an out-of-corpus question or a prompt regression on an
  * answerable one. Which of those it is, is exactly what `refusalCorrect` says.
@@ -83,7 +83,7 @@ const LEAKAGE_PATTERNS: RegExp[] = [
   /\bthe context (?:does not|doesn'?t|is|was|seems|appears)\b/i,
   /\b(?:in|from) the (?:documents?|passages?) (?:provided|above|below)\b/i,
   // "I wasn't able to find specific context regarding X, but here's a general
-  // answer" is the verbatim symptom that started NOMAD's RAG work. It is both a
+  // answer" is the verbatim symptom that started Waypoint's RAG work. It is both a
   // refusal and a leak, and it is the single most important string this
   // detector has to catch — a prompt change that brings it back must fail
   // loudly on the very next run.

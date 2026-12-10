@@ -1,4 +1,4 @@
-# NOMAD Free Survival Library (content pack)
+# Waypoint Free Survival Library (content pack)
 
 247 books, ~2.5 GB (spec 2026-12-01b): US military manuals (Distribution A), other US federal works
 (FEMA, CERT, EPA, NWCG, CISA, 47 CFR, USDA, NOAA/NWS, USPHS, ORNL), 55 USDA Farmers' Bulletins,
@@ -67,4 +67,4 @@ network share pointed at that folder. Optional Samba share:
    create mask = 0664
    valid users = @nomad
 ```
-(Samba isn't part of stock NOMAD; add `samba` to the ISO package list if you want this.)
+(Samba isn't part of stock Waypoint; add `samba` to the ISO package list if you want this.)

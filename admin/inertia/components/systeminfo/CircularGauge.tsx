@@ -64,7 +64,7 @@ export default function CircularGauge({
   const offset = circumference - (displayValue / 100) * circumference
 
   const getColor = () => {
-    // Neutral tone signals this isn't a real NOMAD Score (partial run).
+    // Neutral tone signals this isn't a real Waypoint Score (partial run).
     if (muted) return 'desert-stone'
     // For benchmarks: higher scores = better = green
     if (value >= 75) return 'desert-green'

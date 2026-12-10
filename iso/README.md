@@ -1,12 +1,12 @@
 # Waypoint OS: installable ISO
 
 One script builds a bootable **Ubuntu 26.04 LTS** live/installer ISO. It installs the Waypoint OS
-platform (based on Project N.O.M.A.D. by Crosstalk Solutions) to disk and then sets the box up on its own at first boot. It is lean: just the OS, the
-Nomad management stack, GPU/SDR drivers and firmware, and the installer. Content (Wikipedia, the
+platform to disk and then sets the box up on its own at first boot. It is lean: just the OS, the
+management container stack, GPU/SDR drivers and firmware, and the installer. Content (Wikipedia, the
 survival library, AI models, maps) is **not** on the ISO. The box downloads it at first boot, or
 imports it from a USB drive labelled `NOMAD-DATA`.
 
-Unofficial. It is not an Ubuntu release and not an official Project N.O.M.A.D. release.
+Not an official Ubuntu release. License and attributions: [NOTICE](../NOTICE), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Build
 ```sh
@@ -40,7 +40,7 @@ GRUB uses the Waypoint theme (`branding/make-branding.py` -> `grub-bg.png`) when
 - **Home**: Waypoint OS tiles above the app grid: *Survival Library* (titles downloaded/imported, collections, link to Add Your Books), *Hardware* (GPU, driver package and whether it is loaded, Ollama variant, default model, SDRs), *Radio AI Gateway* (status, ham/business profile, preset, enable/disable, DTMF cheat sheet, license notice) and *First-boot setup* (step progress). Data comes from `/var/lib/nomad` mounted read-only at `/host/nomad-state`.
 - **Settings > Radio Gateway** (`/settings/radio`): profile, preset, call signs, PIN, ID interval, Ollama URL/model, overrides; shows the YAML it writes.
 - **Add Your Books** (`/library`): uploads, and a link to the Library, which opens as a read-only guest (browse, read, download).
-- **Settings > About Waypoint OS** (`/settings/about`): what Waypoint adds, credit to Crosstalk Solutions.
+- **Settings > About Waypoint OS** (`/settings/about`): what Waypoint adds, license and NOTICE pointer.
 - Write and secret endpoints (`PUT /api/radio/config`, `POST /api/radio/enable|disable`) refuse cross-site browser requests. The Command Center has no login (same as upstream), so anyone who can open it on the LAN can use them.
 - Test without a VM: `sudo tests/devhost-dashboard.sh up` (fake host data, http://127.0.0.1:18081), `tests/dashboard-screenshots.sh <url> <outdir> <prefix>`.
 

@@ -9,7 +9,7 @@ import { KIWIX_CATALOG_BASE_URL } from '../../constants/kiwix.js'
 /**
  * Local, in-process freshness check for installed content (Kiwix ZIM files +
  * PMTiles maps). This replaces the former dependency on the external
- * project-nomad-api `/api/v1/resources/check-updates` endpoint — every NOMAD
+ * project-nomad-api `/api/v1/resources/check-updates` endpoint — every Waypoint
  * instance now queries the upstream catalogs directly.
  *
  * Downloads have always gone straight to the Kiwix/GitHub mirrors regardless of

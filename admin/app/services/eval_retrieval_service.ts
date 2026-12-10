@@ -82,7 +82,7 @@ export type RetrievalRunResult = {
 }
 
 /**
- * Runs the golden question set through NOMAD's real retrieval path and scores
+ * Runs the golden question set through Waypoint's real retrieval path and scores
  * the result.
  *
  * Deliberately does not touch the chat model. The only model call is the

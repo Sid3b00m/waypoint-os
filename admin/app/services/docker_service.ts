@@ -15,7 +15,6 @@ import {
   LIBRARY_PACKS_STORAGE_PATH,
   CALIBRE_EMPTY_LIBRARY_ASSET_PATH,
   VAULTWARDEN_STORAGE_PATH,
-  MESHCORE_WEB_STORAGE_PATH,
   MEDIA_STORAGE_PATH,
   JELLYFIN_MEDIA_SUBFOLDERS,
 } from '../utils/fs.js'
@@ -31,6 +30,7 @@ import { KIWIX_LIBRARY_CMD } from '../../constants/kiwix.js'
 import { DEFAULT_OLLAMA_CONTEXT_LENGTH } from '../../constants/ollama.js'
 import { withLogRotation } from '../utils/log_rotation.js'
 import { renderBooksProxyConfig } from '../utils/books_proxy.js'
+import { WAYPOINT_GITHUB_URL } from '../../constants/misc.js'
 
 // Written by install_nomad.sh with the host AMD GPU's gfx target.
 const AMD_GFX_MARKER_PATH = '/app/storage/.nomad-amd-gfx'
@@ -519,7 +519,7 @@ export class DockerService {
       const port = portMatch[1] || portMatch[2]
       const portText = port ? `port ${port}` : 'a required port'
       if (port === '11434' || serviceName === SERVICE_NAMES.OLLAMA) {
-        return `Couldn't start because ${portText} is already in use on this machine. This usually means Ollama is already installed and running directly on the host (outside NOMAD). Stop and disable the host Ollama service (e.g. "sudo systemctl stop ollama" then "sudo systemctl disable ollama"), then try again.`
+        return `Couldn't start because ${portText} is already in use on this machine. This usually means Ollama is already installed and running directly on the host (outside Waypoint). Stop and disable the host Ollama service (e.g. "sudo systemctl stop ollama" then "sudo systemctl disable ollama"), then try again.`
       }
       return `Couldn't start because ${portText} is already in use on this machine. Stop whatever is using ${portText} on the host, then try again.`
     }
@@ -736,14 +736,6 @@ export class DockerService {
         )
       }
 
-      if (service.service_name === SERVICE_NAMES.MESHCORE_WEB) {
-        await this._runPreinstallActions__MeshCoreWeb()
-        this._broadcast(
-          service.service_name,
-          'preinstall-complete',
-          `Pre-install actions for MeshCore Web completed successfully.`
-        )
-      }
 
       // GPU-aware configuration for Ollama
       let finalImage = service.container_image
@@ -1061,7 +1053,7 @@ export class DockerService {
      * We'll download the lightweight mini Wikipedia Top 100 zim file for this purpose.
      **/
     const WIKIPEDIA_ZIM_URL =
-      'https://github.com/Crosstalk-Solutions/project-nomad/raw/refs/heads/main/install/wikipedia_en_100_mini_2026-01.zim'
+      `${WAYPOINT_GITHUB_URL}/raw/refs/heads/main/install/wikipedia_en_100_mini_2026-01.zim`
     const filename = 'wikipedia_en_100_mini_2026-01.zim'
     const filepath = join(process.cwd(), ZIM_STORAGE_PATH, filename)
     logger.info(`[DockerService] Kiwix Serve pre-install: Downloading ZIM file to ${filepath}`)
@@ -1258,7 +1250,7 @@ export class DockerService {
     )
 
     try {
-      await this._ensureSelfSignedCert(dataDir, 'Project NOMAD Vaultwarden')
+      await this._ensureSelfSignedCert(dataDir, 'Waypoint OS Vaultwarden')
       this._broadcast(
         SERVICE_NAMES.VAULTWARDEN,
         'preinstall',
@@ -1269,63 +1261,6 @@ export class DockerService {
         SERVICE_NAMES.VAULTWARDEN,
         'preinstall-error',
         `Failed to prepare the Vaultwarden certificate: ${error.message}`
-      )
-      throw new Error(`Pre-install action failed: ${error.message}`)
-    }
-  }
-
-  /**
-   * The MeshCore web client (aXistem's prebuilt image) is stock nginx serving a static Flutter build
-   * over plain HTTP. The client reaches a radio over Web Bluetooth / Web Serial, which browsers only
-   * permit from a secure (HTTPS) context — so over plain HTTP the app loads but can't connect to a
-   * thing. We generate a self-signed cert and a small SSL nginx config here; the seeder bind-mounts
-   * both into the container (the config over the image's default.conf) so it serves the same static
-   * files over HTTPS instead. Same one-time-browser-warning approach as Vaultwarden.
-   */
-  private async _runPreinstallActions__MeshCoreWeb(): Promise<void> {
-    const appDir = join(process.cwd(), MESHCORE_WEB_STORAGE_PATH)
-    const certDir = join(appDir, 'certs')
-    const nginxConfPath = join(appDir, 'nginx-ssl.conf')
-
-    this._broadcast(
-      SERVICE_NAMES.MESHCORE_WEB,
-      'preinstall',
-      `Running pre-install actions for MeshCore Web...`
-    )
-
-    try {
-      await this._ensureSelfSignedCert(certDir, 'Project NOMAD MeshCore Web')
-
-      // SSL server block bind-mounted over the image's default.conf. Serves the Flutter build that
-      // already lives at /usr/share/nginx/html in the image, over HTTPS only, with the SPA fallback
-      // that single-page apps need. Cert paths match the /certs bind mount set in the seeder.
-      const nginxConf =
-        [
-          'server {',
-          '    listen 443 ssl;',
-          '    server_name _;',
-          '    ssl_certificate     /certs/cert.pem;',
-          '    ssl_certificate_key /certs/key.pem;',
-          '    root /usr/share/nginx/html;',
-          '    index index.html;',
-          '    location / {',
-          '        try_files $uri $uri/ /index.html;',
-          '    }',
-          '}',
-        ].join('\n') + '\n'
-      await writeFile(nginxConfPath, nginxConf)
-      await chmod(nginxConfPath, 0o644)
-
-      this._broadcast(
-        SERVICE_NAMES.MESHCORE_WEB,
-        'preinstall',
-        `MeshCore Web HTTPS certificate and config are ready.`
-      )
-    } catch (error: any) {
-      this._broadcast(
-        SERVICE_NAMES.MESHCORE_WEB,
-        'preinstall-error',
-        `Failed to prepare MeshCore Web: ${error.message}`
       )
       throw new Error(`Pre-install action failed: ${error.message}`)
     }

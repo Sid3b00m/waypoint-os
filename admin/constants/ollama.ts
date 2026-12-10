@@ -75,7 +75,7 @@ export const EMBEDDING_MODEL_NAME = 'nomic-embed-text:v1.5'
  * OpenAI-compatible path (that endpoint has no context-size field at all).
  *
  * Deliberately conservative rather than clever: it is allocated at model load on
- * whatever hardware NOMAD happens to be running, so it has to be affordable on a
+ * whatever hardware Waypoint happens to be running, so it has to be affordable on a
  * small box. Per-model, hardware-aware sizing happens per request via
  * ContextWindowResolver, which can go well above this.
  */
@@ -253,7 +253,7 @@ export const DEFAULT_KEEP_ALIVE = '15m'
  *
  * Chat used to send none of these, so every turn ran at whatever the backend
  * picked: temperature 0.8, top_p 0.9, top_k 40 and no min_p on a bare Ollama
- * model. On a heavily quantized 1-3B model, which is NOMAD's realistic target,
+ * model. On a heavily quantized 1-3B model, which is Waypoint's realistic target,
  * those defaults are what produces the wandering, repetitive output that reads
  * as "the local model is bad".
  *
@@ -323,7 +323,7 @@ export const SYSTEM_PROMPTS = {
  - Use tables when presenting structured data.
 `,
   rag_context: (context: string) => `
-Information has been retrieved from the NOMAD knowledge base for the user's question. It
+Information has been retrieved from the Waypoint knowledge base for the user's question. It
 cleared a relevance filter before reaching you, so it is likely on topic — but it was
 selected by automated search, so it may still not contain the specific detail asked for.
 

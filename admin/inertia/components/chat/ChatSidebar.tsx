@@ -118,7 +118,7 @@ export default function ChatSidebar({
         <StyledButton
           onClick={() => {
             // /chat is served by the admin app itself, so navigate in place rather than
-            // spawning a window. Popping out broke anyone running NOMAD as an installed
+            // spawning a window. Popping out broke anyone running Waypoint as an installed
             // web app or in kiosk mode, who then had a stray window to get back out of.
             router.visit(isInModal ? '/chat' : '/home')
           }}
