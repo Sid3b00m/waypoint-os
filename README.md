@@ -29,6 +29,7 @@ gateway. Install it, plug in a network cable once, and it sets itself up.
 - **Super low-power standby mode**: the box draws as little power as possible until someone wakes it. Heavy services stop, and it can suspend or go hotspot-only, then wake on demand or by schedule. See [#18](https://github.com/Sid3b00m/waypoint-os/issues/18).
 - **Meshtastic over web serial**: investigate making the web serial interface work with Meshtastic radios. See [#31](https://github.com/Sid3b00m/waypoint-os/issues/31).
 - **IRC chat room for network users** (later consideration): a local chat room so people on the Waypoint network can talk to each other offline. See [#32](https://github.com/Sid3b00m/waypoint-os/issues/32).
+- **First-boot setup**: a first-start window lists all credentials, which are saved to an obfuscated secrets file the user can retrieve later. Books is open without passwords on the local network or hotspot, except K-12 education software, which needs individual logins. The settings page is password-protected. See [#33](https://github.com/Sid3b00m/waypoint-os/issues/33).
 
 ## Build the ISO
 The ISO is about 2 GB, over GitHub's release-asset limit, so build it yourself
