@@ -16,6 +16,18 @@ import {
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
+import { createWriteStream } from 'node:fs'
+import { open, readdir, rename, unlink } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
+import logger from '@adonisjs/core/services/logger'
+import { ensureDirectoryExists } from '../utils/fs.js'
+import {
+  MAP_UPLOAD_MAX_BYTES,
+  isMapFilename,
+  isPmtilesHeader,
+  sanitizeMapFilename,
+  uniqueMapFilename,
+} from '../utils/map_uploads.js'
 
 @inject()
 export default class MapsController {
@@ -161,6 +173,94 @@ export default class MapsController {
       message: 'Extract started successfully',
       ...result,
     }
+  }
+
+  /**
+   * Adds user-supplied .pmtiles map files (e.g. from another machine or a USB stick) to the offline map
+   * storage. Streamed to a temporary name, checked for the PMTiles header, then renamed into place so the
+   * map viewer never sees a half-written or non-map file.
+   */
+  async upload({ request, response }: HttpContext) {
+    const dir = resolve(join(process.cwd(), 'storage', 'maps', 'pmtiles'))
+    await ensureDirectoryExists(dir)
+    const existing = new Set((await readdir(dir).catch(() => [])) as string[])
+    const saved: string[] = []
+    const rejected: { name: string; reason: string }[] = []
+    const partials: string[] = []
+    try {
+      request.multipart.onFile('*', {}, async (part) => {
+        const clientName = part.filename || ''
+        if (!isMapFilename(clientName)) {
+          part.resume()
+          rejected.push({ name: clientName, reason: 'not a .pmtiles file' })
+          return
+        }
+        const name = uniqueMapFilename(sanitizeMapFilename(clientName), existing)
+        const finalPath = resolve(join(dir, name))
+        if (!finalPath.startsWith(dir + sep)) {
+          part.resume()
+          rejected.push({ name: clientName, reason: 'invalid filename' })
+          return
+        }
+        const tmpPath = join(dir, `.upload-${Date.now()}-${name}.part`)
+        partials.push(tmpPath)
+        let bytes = 0
+        let tooBig = false
+        const ws = createWriteStream(tmpPath)
+        await new Promise<void>((res, rej) => {
+          ws.on('error', rej)
+          ws.on('finish', res)
+          part.on('error', rej)
+          part.on('data', (chunk: Buffer) => {
+            bytes += chunk.length
+            if (bytes > MAP_UPLOAD_MAX_BYTES && !tooBig) {
+              tooBig = true
+              part.unpipe(ws)
+              part.resume()
+              ws.end()
+            }
+          })
+          part.pipe(ws)
+        })
+        if (tooBig) {
+          await unlink(tmpPath).catch(() => {})
+          rejected.push({ name: clientName, reason: 'file too large' })
+          return
+        }
+        const fh = await open(tmpPath, 'r')
+        const head = Buffer.alloc(8)
+        try {
+          await fh.read(head, 0, 8, 0)
+        } finally {
+          await fh.close()
+        }
+        if (!isPmtilesHeader(head)) {
+          await unlink(tmpPath).catch(() => {})
+          rejected.push({ name: clientName, reason: 'not a valid PMTiles (v3) map' })
+          return
+        }
+        await rename(tmpPath, finalPath)
+        existing.add(name)
+        saved.push(name)
+      })
+      await request.multipart.process({ limit: MAP_UPLOAD_MAX_BYTES })
+    } catch (error) {
+      logger.error('[MapsController] Map upload failed:', error)
+      for (const p of partials) await unlink(p).catch(() => {})
+      return response.status(500).send({ message: 'Upload failed', saved, rejected })
+    }
+    if (saved.length === 0) {
+      return response.status(rejected.length ? 422 : 400).send({
+        message: rejected.length ? `No map added: ${rejected[0].reason}` : 'No file received',
+        saved,
+        rejected,
+      })
+    }
+    return response.status(201).send({
+      message: `${saved.length} map file(s) added. They show in the map viewer now.`,
+      saved,
+      rejected,
+    })
   }
 
   async styles({ request, response }: HttpContext) {

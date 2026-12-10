@@ -19,6 +19,7 @@ import ActiveDownloads from '~/components/ActiveDownloads'
 import Alert from '~/components/Alert'
 import { formatBytes } from '~/lib/util'
 import { hasDownloadedGlobalMap } from '~/lib/global_map_banner'
+import axios from 'axios'
 
 const CURATED_COLLECTIONS_KEY = 'curated-map-collections'
 const GLOBAL_MAP_INFO_KEY = 'global-map-info'
@@ -148,6 +149,29 @@ export default function MapsManager(props: {
       })
     } catch (error) {
       console.error('Error downloading custom file:', error)
+    }
+  }
+
+  const uploadInput = useRef<HTMLInputElement>(null)
+  const [uploadPct, setUploadPct] = useState<number | null>(null)
+
+  async function uploadMaps(list: FileList | null) {
+    const picked = Array.from(list || [])
+    if (!picked.length) return
+    const form = new FormData()
+    picked.forEach((f) => form.append('files', f, f.name))
+    setUploadPct(0)
+    try {
+      const { data } = await axios.post('/api/maps/upload', form, {
+        onUploadProgress: (e) => setUploadPct(e.total ? Math.round((e.loaded / e.total) * 100) : null),
+      })
+      addNotification({ type: 'success', message: data.message })
+      router.reload({ only: ['maps'] })
+    } catch (err: any) {
+      addNotification({ type: 'error', message: err?.response?.data?.message || 'Map upload failed.' })
+    } finally {
+      setUploadPct(null)
+      if (uploadInput.current) uploadInput.current.value = ''
     }
   }
 
@@ -412,6 +436,22 @@ export default function MapsManager(props: {
           </div>
           <div className="mt-12 mb-6 flex items-center justify-between">
             <StyledSectionHeader title="Stored Map Files" className="!mb-0" />
+            <input
+              ref={uploadInput}
+              type="file"
+              accept=".pmtiles"
+              multiple
+              className="hidden"
+              data-testid="map-upload-input"
+              onChange={(e) => uploadMaps(e.target.files)}
+            />
+            <StyledButton
+              variant="secondary"
+              onClick={() => uploadInput.current?.click()}
+              disabled={uploadPct !== null}
+            >
+              {uploadPct !== null ? `Uploading ${uploadPct}%` : 'Add a Map File (.pmtiles)'}
+            </StyledButton>
             <StyledButton
               variant="primary"
               onClick={openDownloadModal}
