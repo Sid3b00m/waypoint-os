@@ -182,6 +182,34 @@ def books_guest():
     log("books-guest: anonymous read/download browsing on, public registration off")
     return True
 
+def books_guest():
+    """Let anyone on the LAN browse and read Books without logging in (Calibre-Web anonymous
+    browsing + Guest user may view/download). Admin login stays for uploads and settings."""
+    db = f"{STORAGE}/calibreweb/config/app.db"
+    VIEW = 32 | 2 | 256  # ROLE_ANONYMOUS | ROLE_DOWNLOAD | ROLE_VIEWER
+    for _ in range(60):
+        if os.path.exists(db):
+            break
+        time.sleep(5)
+    if not os.path.exists(db):
+        log("books-guest: app.db not there yet"); return False
+    con = sqlite3.connect(db, timeout=30)
+    anon = con.execute("select config_anonbrowse from settings").fetchone()
+    guest = con.execute("select id, role from user where name='Guest'").fetchone()
+    con.close()
+    if anon is None or not guest:
+        log("books-guest: Books database not ready"); return False
+    if anon[0] == 1 and guest[1] == VIEW:
+        return True
+    sh("docker", "stop", "nomad_calibreweb")
+    con = sqlite3.connect(db, timeout=30)
+    con.execute("update settings set config_anonbrowse=1")
+    con.execute("update user set role=? where id=?", (VIEW, guest[0]))
+    con.commit(); con.close()
+    sh("docker", "start", "nomad_calibreweb")
+    log("books-guest: anonymous browsing on - no login needed to read Books")
+    return True
+
 # ------------------------------------------------------------------ USB import
 def find_usb():
     dev = f"/dev/disk/by-label/{C['NOMAD_USB_LABEL']}"
