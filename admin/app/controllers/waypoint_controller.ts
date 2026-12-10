@@ -38,6 +38,10 @@ export default class WaypointController {
     return inertia.render('settings/about', { waypoint: await this.svc.overview() })
   }
 
+  async quickStartPage({ inertia }: HttpContext) {
+    return inertia.render('settings/quick-start')
+  }
+
   async radioStatus({}: HttpContext) {
     const { settings, saved } = await this.svc.radioSettings()
     return { settings, saved, status: await this.svc.radioStatus(), yaml: this.svc.radioYamlPreview(settings) }
