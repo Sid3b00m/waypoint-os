@@ -27,6 +27,7 @@ gateway. Install it, plug in a network cable once, and it sets itself up.
 
 - **TAK / ATAK-CIV (CivTAK) support** via OpenTAKServer: phones on the Waypoint hotspot share positions, chat and markers offline. Includes QR enrollment from the Command Center and offline OSM/USGS maps. See [#16](https://github.com/Sid3b00m/waypoint-os/issues/16) and [docs/research/atak-feasibility.md](docs/research/atak-feasibility.md).
 - **Super low-power standby mode**: the box draws as little power as possible until someone wakes it. Heavy services stop, and it can suspend or go hotspot-only, then wake on demand or by schedule. See [#18](https://github.com/Sid3b00m/waypoint-os/issues/18).
+- **Meshtastic over web serial**: investigate making the web serial interface work with Meshtastic radios. See [#31](https://github.com/Sid3b00m/waypoint-os/issues/31).
 
 ## Build the ISO
 The ISO is about 2 GB, over GitHub's release-asset limit, so build it yourself
