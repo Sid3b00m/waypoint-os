@@ -17,6 +17,7 @@ WAYPOINT_ADMIN_MOUNTS = [
     "/opt/project-nomad/collections:/host/collections:ro  # Waypoint: survival library spec",
     "/etc/radio-ai-gateway:/host/radio-etc  # Waypoint Radio page writes config.yaml here",
     "/var/lib/nomad/radio:/host/radio-state  # Waypoint Radio page: control.json (enable flag) in, state.json out",
+    "/var/lib/nomad/hotspot:/host/hotspot-state  # Waypoint Hotspot page: control.json in, state.json out (password: nomad-dashboard/hotspot.json)",
 ]
 out, svc = [], None
 for line in open(src):

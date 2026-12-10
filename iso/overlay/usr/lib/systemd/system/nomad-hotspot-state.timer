@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh Wi-Fi hotspot status every 20 s (started by nomad-hotspot.service only when a card exists)
+
+[Timer]
+OnActiveSec=5s
+OnUnitActiveSec=20s
+AccuracySec=2s

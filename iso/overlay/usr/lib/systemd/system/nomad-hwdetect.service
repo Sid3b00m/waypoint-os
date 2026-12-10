@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad hardware detection (GPU driver/Ollama variant, SDR) - every boot
+Description=Nomad hardware detection (GPU driver/Ollama variant, SDR, Wi-Fi) - every boot
 After=local-fs.target systemd-udev-trigger.service systemd-udev-settle.service nomad-identity.service
 Wants=systemd-udev-settle.service
 Before=docker.service nomad-stack.service
@@ -9,6 +9,7 @@ ConditionKernelCommandLine=!boot=casper
 Type=oneshot
 ExecStart=/usr/lib/nomad/nomad-gpu-apply
 ExecStart=/usr/lib/nomad/hwdetect/nomad-hwdetect sdr --write
+ExecStart=-/usr/lib/nomad/hwdetect/nomad-hwdetect wifi --write
 RemainAfterExit=yes
 TimeoutStartSec=20min
 

@@ -7,7 +7,7 @@ set -eo pipefail
 step stack running "preparing"
 mkdir -p "$NOMAD_DIR" "$NOMAD_STORAGE/logs" /etc/nomad
 # bind-mount sources for the Waypoint dashboard (see render-compose-template.py)
-mkdir -p /etc/nomad/dashboard /etc/radio-ai-gateway "$NOMAD_STATE/radio" "$NOMAD_DIR/collections"; chmod 700 /etc/nomad/dashboard
+mkdir -p /etc/nomad/dashboard /etc/radio-ai-gateway "$NOMAD_STATE/radio" "$NOMAD_STATE/hotspot" "$NOMAD_DIR/collections"; chmod 700 /etc/nomad/dashboard
 # test4 builds had MakeDirectory= on nomad-radio-ctl.path, which made control.json a directory
 [[ -d $NOMAD_STATE/radio/control.json ]] && rmdir "$NOMAD_STATE/radio/control.json" 2>/dev/null || true
 SECRETS=/etc/nomad/secrets.env
@@ -34,6 +34,11 @@ if [[ ! -s $COMPOSE ]]; then
   chmod 600 "$COMPOSE.tmp"; mv "$COMPOSE.tmp" "$COMPOSE"; nlog "wrote $COMPOSE"
 elif ! grep -q -- "- URL=$URL\$" "$COMPOSE"; then
   sed -i "s|- URL=http://[^ ]*|- URL=$URL|" "$COMPOSE"; nlog "URL updated to $URL"
+fi
+# installs from older builds: add the Hotspot page's bind mount next to the radio one (upgrade in place)
+if grep -q "/var/lib/nomad/radio:/host/radio-state" "$COMPOSE" && ! grep -q "/host/hotspot-state" "$COMPOSE"; then
+  sed -i 's|^\( *\)- /var/lib/nomad/radio:/host/radio-state.*$|&\n\1- /var/lib/nomad/hotspot:/host/hotspot-state  # Waypoint Hotspot page|' "$COMPOSE"
+  nlog "added hotspot-state mount to $COMPOSE"
 fi
 for s in start_nomad.sh stop_nomad.sh update_nomad.sh; do [[ -e $NOMAD_DIR/$s ]] || install -m755 "$NOMAD_SHARE/$s" "$NOMAD_DIR/$s"; done
 mkdir -p "$NOMAD_DIR/collections"; cp -n "$NOMAD_SHARE"/collections/*.json "$NOMAD_DIR/collections/" 2>/dev/null || true

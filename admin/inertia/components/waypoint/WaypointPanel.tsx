@@ -20,6 +20,7 @@ import {
 import classNames from 'classnames'
 import { getServiceLink } from '~/lib/navigation'
 import type { WaypointOverview } from '../../../types/waypoint'
+import { HotspotCard, sendHotspotRequest } from './Hotspot'
 
 export const WAYPOINT_OVERVIEW_KEY = ['waypoint', 'overview']
 
@@ -370,6 +371,21 @@ function FirstBootCard({ fb }: { fb: WaypointOverview['firstBoot'] }) {
   )
 }
 
+function HotspotTile({ hs }: { hs: WaypointOverview['hotspot'] }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const toggle = async (on: boolean) => {
+    setBusy(true)
+    setMsg(on ? 'Turning the hotspot on…' : 'Turning the hotspot off…')
+    const r = await sendHotspotRequest({ enabled: on })
+    setMsg(r.ok ? (on ? 'Hotspot is on.' : 'Hotspot is off.') : r.message)
+    setBusy(false)
+    qc.invalidateQueries({ queryKey: WAYPOINT_OVERVIEW_KEY })
+  }
+  return <HotspotCard hs={hs} onToggle={toggle} busy={busy} msg={msg} />
+}
+
 export default function WaypointPanel({ initial }: { initial: WaypointOverview | null }) {
   const { data } = useWaypointOverview(initial)
   if (!data) return null
@@ -384,6 +400,7 @@ export default function WaypointPanel({ initial }: { initial: WaypointOverview |
         <LibraryCard lib={data.library} />
         <HardwareCard hw={data.hardware} />
         <RadioCard radio={data.radio} />
+        {data.hotspot && <HotspotTile hs={data.hotspot} />}
         <FirstBootCard fb={data.firstBoot} />
       </div>
       <h2 className="text-xl font-bold text-desert-green mt-6 -mb-2">Apps &amp; tools</h2>

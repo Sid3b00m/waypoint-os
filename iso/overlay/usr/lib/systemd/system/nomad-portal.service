@@ -1,0 +1,9 @@
+[Unit]
+Description=Waypoint OS hotspot captive portal (sends phones joining the hotspot to the Waypoint home screen)
+After=NetworkManager.service nomad-hotspot.service
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+ExecStart=/usr/lib/nomad/nomad-portal
+Restart=always
+RestartSec=5

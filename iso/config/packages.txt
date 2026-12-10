@@ -10,7 +10,7 @@ linux-firmware-broadcom-wireless linux-firmware-marvell-wireless linux-firmware-
 # Boot loaders for BIOS + UEFI (Secure Boot via shim)
 grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed grub2-common efibootmgr mokutil os-prober
 # Networking / admin
-network-manager wpasupplicant iw wireless-regdb openssh-server avahi-daemon libnss-mdns ca-certificates curl wget gnupg
+network-manager wpasupplicant iw wireless-regdb dnsmasq-base rfkill openssh-server avahi-daemon libnss-mdns ca-certificates curl wget gnupg
 jq python3 python3-yaml pciutils usbutils lshw rsync parted gdisk dosfstools e2fsprogs xfsprogs exfatprogs ntfs-3g squashfs-tools
 less nano vim-tiny htop lsof iproute2 iputils-ping bind9-dnsutils bash-completion cloud-guest-utils
 # Docker CE (pinned) from download.docker.com

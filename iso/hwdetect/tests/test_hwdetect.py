@@ -168,3 +168,34 @@ class TestCli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
+
+class TestWifi(unittest.TestCase):
+    IW = open(os.path.join(HERE, "iw_list_intel8260.txt")).read()
+
+    def test_parse_intel_8260(self):
+        (p,) = hw.parse_iw_list(self.IW)
+        self.assertTrue(p["ap"])
+        self.assertIn(6, p["bands"]["2.4"])
+        self.assertNotIn(14, p["bands"]["2.4"])           # disabled
+        self.assertNotIn(52, p["bands"]["5"])             # no IR / radar: cannot beacon
+        self.assertIn(36, p["bands"]["5"])
+
+    def test_no_ap_mode(self):
+        txt = "Wiphy phy1\n\tSupported interface modes:\n\t\t * managed\n\t\t * monitor\n\tBand 1:\n\t\tFrequencies:\n\t\t\t* 2412.0 MHz [1] (20.0 dBm)\n"
+        (p,) = hw.parse_iw_list(txt)
+        self.assertFalse(p["ap"])
+
+    def _sys(self, tmp, phys):
+        for phy, iface in phys:
+            d = os.path.join(tmp, "sys/class/ieee80211", phy, "device/net", iface)
+            os.makedirs(d)
+        return tmp
+
+    def test_detect_and_no_card(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            r = hw.detect_wifi(hw.scan_wifi(self._sys(t, [("phy0", "wlp3s0")]), self.IW))
+            self.assertTrue(r["ap_capable"]); self.assertEqual(r["hotspot"]["iface"], "wlp3s0")
+        with tempfile.TemporaryDirectory() as t:
+            r = hw.detect_wifi(hw.scan_wifi(t, ""))
+            self.assertEqual(r, {"count": 0, "cards": [], "ap_capable": False, "hotspot": None})
