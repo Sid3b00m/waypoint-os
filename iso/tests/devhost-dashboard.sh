@@ -7,7 +7,7 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 IMG=${2:-localhost/waypoint-os-admin:0.1.0-test4}
 D=$HERE/work/devhost; NET=waypoint-dev
 case ${1:-up} in
-down) docker rm -f wp-admin wp-mysql wp-redis >/dev/null 2>&1 || true; exit 0;;
+down) docker rm -f wp-admin wp-mysql wp-valkey >/dev/null 2>&1 || true; exit 0;;
 esac
 rm -rf "$D"; mkdir -p "$D"/{nomad-state/hw,nomad-state/status,nomad-state/radio,radio-etc,nomad-dashboard,collections,storage/library/survival,mysql}
 FX=$HERE/../admin/tests/fixtures/waypoint
@@ -34,10 +34,10 @@ PY
 printf 'BOOKS_URL_PORT=8420\nBOOKS_USER=admin\nBOOKS_PASSWORD=devhost-Sample-PW\n' > "$D/nomad-dashboard/books.env"
 cp "$HERE/config/build.env" "$D/build.env"
 # host networking on odd ports (bridge networking is not available on every build box)
-docker rm -f wp-admin wp-mysql wp-redis >/dev/null 2>&1 || true
+docker rm -f wp-admin wp-mysql wp-valkey >/dev/null 2>&1 || true
 docker run -d --name wp-mysql --network host -e MYSQL_ROOT_PASSWORD=devroot -e MYSQL_DATABASE=nomad \
   -e MYSQL_USER=nomad_user -e MYSQL_PASSWORD=devpass -v "$D/mysql:/var/lib/mysql" mysql:8.0 --port=13306 --bind-address=127.0.0.1 --mysqlx=OFF >/dev/null
-docker run -d --name wp-redis --network host redis:7-alpine redis-server --port 16379 --bind 127.0.0.1 >/dev/null
+docker run -d --name wp-valkey --network host valkey/valkey:9.2-alpine valkey-server --port 16379 --bind 127.0.0.1 >/dev/null
 for i in $(seq 1 60); do docker exec wp-mysql mysqladmin ping -h 127.0.0.1 -P 13306 -uroot -pdevroot >/dev/null 2>&1 && break; sleep 3; done
 sleep 5
 docker run -d --name wp-admin --network host \

@@ -9,7 +9,7 @@ for line in open(lst):
     if line.strip() and not line.startswith("#"):
         n, r = line.split()[:2]
         refs[n] = r.removeprefix("build:")
-svc_img = {"admin": "admin", "dozzle": "dozzle", "mysql": "mysql", "redis": "redis",
+svc_img = {"admin": "admin", "dozzle": "dozzle", "mysql": "mysql", "valkey": "valkey",
            "updater": "updater", "disk-collector": "disk-collector"}
 WAYPOINT_ADMIN_MOUNTS = [
     "/var/lib/nomad:/host/nomad-state:ro  # Waypoint: hw/gpu.json, hw/sdr.json, first-boot steps + content state",

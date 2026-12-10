@@ -5,6 +5,6 @@ admin           build:localhost/waypoint-os-admin:0.1.0-test4
 updater         ghcr.io/crosstalk-solutions/project-nomad-sidecar-updater:1.0.0
 disk-collector  ghcr.io/crosstalk-solutions/project-nomad-disk-collector:1.31.1
 mysql           docker.io/library/mysql:8.0
-redis           docker.io/library/redis:7-alpine
+valkey          docker.io/valkey/valkey:9.2-alpine
 dozzle          docker.io/amir20/dozzle:v10.0
 kiwix           ghcr.io/kiwix/kiwix-serve:3.8.1

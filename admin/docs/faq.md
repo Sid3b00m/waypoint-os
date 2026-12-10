@@ -32,7 +32,7 @@ NOMAD is designed for capable hardware, especially if you want to use the AI fea
 ### How much RAM do I need?
 
 **Without the AI Assistant, the whole stack sits under 1GB.** Measured on a running
-install: the Command Center 241MB, MySQL 444MB, Redis 9MB, Kiwix 101MB, and the
+install: the Command Center 241MB, MySQL 444MB, Valkey 15MB, Kiwix 101MB, and the
 knowledge base index 155MB. That is why 4GB is a real minimum rather than a
 defensive one.
 
