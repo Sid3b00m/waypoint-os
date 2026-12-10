@@ -21,11 +21,14 @@ You can update any of these on demand, or set any of them to update automaticall
 To check for and install updates yourself:
 
 1. Go to **[Settings → Check for Updates](/settings/update)**.
-2. If a software update is available, click to install it. Waypoint downloads the update and restarts (usually 2–5 minutes).
+2. Click **Check Again** to ask GitHub ([Sid3b00m/waypoint-os](https://github.com/Sid3b00m/waypoint-os/releases)) for the newest release (or the newest version tag when no release is published yet). If it is newer than the version you're running, click **Start Update**.
+   - Waypoint downloads the source of that version from GitHub only, backs up your current setup to `/var/backups/waypoint-update/<date-time>/`, builds the new version on the box (about 10–20 minutes, everything keeps running), then switches over. The Command Center is unavailable for about a minute while it restarts.
+   - If the new version doesn't start properly, Waypoint restores the previous one automatically.
+   - GitHub allows 60 update checks an hour per internet connection. If GitHub can't be reached or that limit is hit, the page says so and keeps the last known result.
 3. Apps can be updated from their card in the [Supply Depot](/supply-depot) using **Manage › Update**.
 4. Content is managed from **Settings → Content Manager** and **Content Explorer**, where you can download newer versions of installed libraries and maps.
 
-If a software or app update ever fails, Waypoint is designed to recover gracefully — the previous working version keeps running, so your server stays up.
+If a software or app update ever fails, Waypoint is designed to recover gracefully — the previous working version keeps running, so your server stays up. The update log is under **View Update Logs** on the update page.
 
 ---
 

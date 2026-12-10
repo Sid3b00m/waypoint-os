@@ -20,7 +20,7 @@ const WHATS_NEW = {
   highlights: [
     'Medication Reference - offline FDA drug-label lookup for quick, reliable medication information.',
     'Benchmark Score v2 - a rebuilt scoring model, with live telemetry while the test runs and your score revealed at the end.',
-    'NOMAD.md - give your AI assistant standing instructions it follows in every conversation.',
+    'WAYPOINT.md - give your AI assistant standing instructions it follows in every conversation.',
     'Knowledge Base collections - group what the assistant searches by subject, so answers stay on topic.',
   ],
 }

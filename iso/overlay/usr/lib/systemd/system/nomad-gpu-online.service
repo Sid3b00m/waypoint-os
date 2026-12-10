@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad: install GPU driver from the internet when the offline pool could not
+Description=Waypoint: install GPU driver from the internet when the offline pool could not
 After=network-online.target nomad-hwdetect.service docker.service
 Wants=network-online.target
 ConditionPathExists=/run/nomad/gpu-needs-online

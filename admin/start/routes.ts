@@ -18,7 +18,7 @@ import LibraryController from '#controllers/library_controller'
 import WaypointController from '#controllers/waypoint_controller'
 import AdminController from '#controllers/admin_controller'
 import MapsController from '#controllers/maps_controller'
-import NomadMdController from '#controllers/nomad_md_controller'
+import WaypointMdController from '#controllers/waypoint_md_controller'
 import OllamaController from '#controllers/ollama_controller'
 import OpenApiController from '#controllers/openapi_controller'
 import RagController from '#controllers/rag_controller'
@@ -59,7 +59,6 @@ import {
 import {
   installServiceValidator,
   affectServiceValidator,
-  subscribeToReleaseNotesValidator,
   checkLatestVersionValidator,
   updateServiceValidator,
   preflightValidator,
@@ -91,7 +90,7 @@ import {
   chatSessionListResponse,
   chatMessageResponse,
 } from '#validators/responses/chat'
-import { updateNomadMdSchema } from '#validators/nomad_md'
+import { updateWaypointMdSchema } from '#validators/waypoint_md'
 import { searchDrugValidator, interactionsValidator } from '#validators/drug_reference'
 import { conditionDrugsValidator } from '#validators/conditions'
 
@@ -444,15 +443,18 @@ router
 
 router
   .group(() => {
-    documented(router.get('/nomad-md', [NomadMdController, 'show']), {
-      summary: 'Get the NOMAD.md system prompt',
+    documented(router.get('/waypoint-md', [WaypointMdController, 'show']), {
+      summary: 'Get the WAYPOINT.md system prompt',
       tags: ['ai'],
     })
-    documented(router.put('/nomad-md', [NomadMdController, 'update']), {
-      summary: 'Update the NOMAD.md system prompt',
+    documented(router.put('/waypoint-md', [WaypointMdController, 'update']), {
+      summary: 'Update the WAYPOINT.md system prompt',
       tags: ['ai'],
-      request: updateNomadMdSchema,
+      request: updateWaypointMdSchema,
     })
+    // Old path used by dashboards built before the WAYPOINT.md rename (kept so an open tab keeps working).
+    router.get('/nomad-md', [WaypointMdController, 'show'])
+    router.put('/nomad-md', [WaypointMdController, 'update'])
   })
   .prefix('/api/ai')
 
@@ -747,11 +749,6 @@ router
     documented(router.get('/content/auto-update/status', [SystemController, 'getContentAutoUpdateStatus']), {
       summary: 'Get content auto-update status',
       tags: ['system'],
-    })
-    documented(router.post('/subscribe-release-notes', [SystemController, 'subscribeToReleaseNotes']), {
-      summary: 'Subscribe to release notes',
-      tags: ['system'],
-      request: subscribeToReleaseNotesValidator,
     })
     documented(router.get('/latest-version', [SystemController, 'checkLatestVersion']), {
       summary: 'Check the latest available version',

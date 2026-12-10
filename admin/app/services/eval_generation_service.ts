@@ -1,5 +1,5 @@
 import { EvalCorpusService } from '#services/eval_corpus_service'
-import { OllamaService, type NomadChatUsage } from '#services/ollama_service'
+import { OllamaService, type WaypointChatUsage } from '#services/ollama_service'
 import { RagPipelineService } from '#services/rag_pipeline_service'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
@@ -294,8 +294,8 @@ export class EvalGenerationService {
       // it is always skipped there (it would 404 and silently fall back, which
       // works but quietly makes the "no model needed" claim untrue).
       skipQueryRewrite: options.skipQueryRewrite || isMock,
-      // A developer's personal NOMAD.md would silently skew every score.
-      skipNomadMd: true,
+      // A developer's personal WAYPOINT.md would silently skew every score.
+      skipWaypointMd: true,
       // Pinned off rather than read from `rag.relevanceCheck`, for the same
       // reason as minFinalScore. eval:retrieval --judge-model measures it.
       relevanceCheckModel: null,
@@ -396,7 +396,7 @@ export class EvalGenerationService {
     numCtx?: number,
     numPredict?: number,
     sampling: EvalSampling = { temperature: EVAL_TEMPERATURE }
-  ): Promise<{ answer: string; usage?: NomadChatUsage }> {
+  ): Promise<{ answer: string; usage?: WaypointChatUsage }> {
     const response = await this.ollamaService.chat({
       model,
       messages,

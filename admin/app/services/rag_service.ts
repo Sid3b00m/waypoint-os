@@ -80,7 +80,7 @@ export class RagService {
   public static CONTENT_COLLECTION_NAME = 'nomad_knowledge_base'
   public static EMBEDDING_DIMENSION = 768 // Nomic Embed Text v1.5 dimension is 768
   // Upper bound on distinct sources returned by Qdrant's facet API. Real
-  // NOMADs cap out at a few hundred ZIM files + uploaded PDFs; 10k leaves
+  // Waypoint boxes cap out at a few hundred ZIM files + uploaded PDFs; 10k leaves
   // generous headroom without paying the cost of an unbounded request.
   public static FACET_SOURCE_LIMIT = 10_000
   public static MODEL_CONTEXT_LENGTH = 2048 // nomic-embed-text has 2K token context
@@ -1962,7 +1962,7 @@ export class RagService {
         logger.info(`[RAG] Deleted uploaded file from disk: ${resolvedSource}`)
       } else {
         logger.warn(
-          `[RAG] File was removed from knowledge base but doesn't live in Nomad's uploads directory, so it can't be safely removed. Skipping deletion of physical file...`
+          `[RAG] File was removed from knowledge base but doesn't live in Waypoint's uploads directory, so it can't be safely removed. Skipping deletion of physical file...`
         )
       }
 
@@ -2070,8 +2070,8 @@ export class RagService {
   }
 
   /**
-   * Root paths for Nomad's own bundled docs (README.md + docs/), embedded by
-   * discoverNomadDocs(). They live outside kb_uploads/zim storage, so
+   * Root paths for Waypoint's own bundled docs (README.md + docs/), embedded by
+   * discoverWaypointDocs(). They live outside kb_uploads/zim storage, so
    * _discoverKbFiles()'s scan never sees them — the orphan sweep in
    * scanAndSyncStorage() uses this to exclude them rather than hardcoding
    * the same two paths a second time.
@@ -2083,16 +2083,16 @@ export class RagService {
     }
   }
 
-  public async discoverNomadDocs(force?: boolean): Promise<{ success: boolean; message: string }> {
+  public async discoverWaypointDocs(force?: boolean): Promise<{ success: boolean; message: string }> {
     try {
       const { readmePath: README_PATH, docsDir: DOCS_DIR } = this._nomadDocsRoots()
 
       const alreadyEmbeddedRaw = await KVStore.getValue('rag.docsEmbedded')
       if (alreadyEmbeddedRaw && !force) {
-        logger.info('[RAG] Nomad docs have already been discovered and queued. Skipping.')
+        logger.info('[RAG] Waypoint docs have already been discovered and queued. Skipping.')
         return {
           success: true,
-          message: 'Nomad docs have already been discovered and queued. Skipping.',
+          message: 'Waypoint docs have already been discovered and queued. Skipping.',
         }
       }
 
@@ -2110,7 +2110,7 @@ export class RagService {
         }
       }
 
-      logger.info(`[RAG] Discovered ${filesToEmbed.length} Nomad doc files to embed`)
+      logger.info(`[RAG] Discovered ${filesToEmbed.length} Waypoint doc files to embed`)
 
       // Import EmbedFileJob dynamically to avoid circular dependencies
       const { EmbedFileJob } = await import('#jobs/embed_file_job')
@@ -2134,11 +2134,11 @@ export class RagService {
 
       return {
         success: true,
-        message: `Nomad docs discovery completed. Dispatched ${filesToEmbed.length} embedding jobs.`,
+        message: `Waypoint docs discovery completed. Dispatched ${filesToEmbed.length} embedding jobs.`,
       }
     } catch (error) {
-      logger.error('Error discovering Nomad docs:', error)
-      return { success: false, message: 'Error discovering Nomad docs.' }
+      logger.error('Error discovering Waypoint docs:', error)
+      return { success: false, message: 'Error discovering Waypoint docs.' }
     }
   }
 
@@ -2420,8 +2420,8 @@ export class RagService {
     try {
       logger.info('[RAG] Starting knowledge base sync scan')
 
-      await this.discoverNomadDocs(true).catch((error) => {
-        logger.error('[RAG] Error during Nomad docs discovery in sync process:', error)
+      await this.discoverWaypointDocs(true).catch((error) => {
+        logger.error('[RAG] Error during Waypoint docs discovery in sync process:', error)
       })
 
       const { files: filesInStorage, scannedRoots } = await this._discoverKbFilesWithRoots()
@@ -2471,7 +2471,7 @@ export class RagService {
       // installs already in this state.
       //
       // Confined to `scannedRoots`, the roots the scan above actually walked,
-      // not the roots it meant to walk. Nomad's own bundled docs (README.md +
+      // not the roots it meant to walk. Waypoint's own bundled docs (README.md +
       // docs/) live outside these roots, so they're left alone without being
       // named here, and a root missing at scan time contributes nothing
       // (#1050). Within each walked root, decideOrphans also withholds the
@@ -2628,8 +2628,8 @@ export class RagService {
 
       logger.info('[RAG] Starting full re-embed (per-file replace)')
 
-      await this.discoverNomadDocs(true).catch((error) => {
-        logger.error('[RAG] Error re-running Nomad docs discovery during re-embed:', error)
+      await this.discoverWaypointDocs(true).catch((error) => {
+        logger.error('[RAG] Error re-running Waypoint docs discovery during re-embed:', error)
       })
 
       const filesInStorage = await this._discoverKbFiles()
@@ -2709,7 +2709,7 @@ export class RagService {
   /**
    * Destructive rebuild. Drops the entire Qdrant collection (wiping every
    * point including orphans), recreates it with the correct dimension, clears
-   * the Nomad-docs discovery flag, then dispatches an EmbedFileJob for every
+   * the Waypoint-docs discovery flag, then dispatches an EmbedFileJob for every
    * file currently on disk.
    *
    * Refuses to run if the embeddings queue already has in-flight work.
@@ -2750,10 +2750,10 @@ export class RagService {
         RagService.EMBEDDING_DIMENSION
       )
 
-      // Force Nomad docs to be re-dispatched.
+      // Force Waypoint docs to be re-dispatched.
       await KVStore.setValue('rag.docsEmbedded', false)
-      await this.discoverNomadDocs(true).catch((error) => {
-        logger.error('[RAG] Error re-running Nomad docs discovery after reset:', error)
+      await this.discoverWaypointDocs(true).catch((error) => {
+        logger.error('[RAG] Error re-running Waypoint docs discovery after reset:', error)
       })
 
       const filesInStorage = await this._discoverKbFiles()

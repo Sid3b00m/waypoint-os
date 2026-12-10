@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""nomad-library-import: add the downloaded survival library to NOMAD's Books app
+"""nomad-library-import: add the downloaded survival library to Waypoint's Books app
 (Calibre-Web-Automated) with proper title, author, tags and license notes.
 
 Modes (--mode, default auto):
   container  docker exec <books container> calibredb add ...  (best: keeps our metadata)
              The library dir must be mounted in the container at /nomad-library
-             (the NOMAD catalog entry does this, read-only).
+             (the Waypoint catalog entry does this, read-only).
   local      calibredb on the host against --calibre-library (for testing / no Docker)
   ingest     copy files into the books-inbox drop folder; CWA imports them itself
              (metadata then comes from the file, which is weaker for scanned PDFs)
@@ -102,7 +102,7 @@ def main():
         if already(base, it["id"]):
             state[it["id"]] = it["sha256"]; skipped += 1; continue
         path_in = os.path.join(a.container_mount, it["path"]) if mode == "container" else src
-        tags = ",".join(["NOMAD Library", CATEGORY_LABELS.get(it["category"], it["category"]),
+        tags = ",".join(["Waypoint Library", CATEGORY_LABELS.get(it["category"], it["category"]),
                          license_tag(it), COLLECTION_TAGS.get(it.get("collection"), "Classic")])
         cmd = base + ["add", "--duplicates", "--title", it["title"], "--authors", it["author"].replace(" / ", " & "),
                       "--tags", tags, "--identifier", f"nomad:{it['id']}", "--languages", "eng", path_in]

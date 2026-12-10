@@ -63,7 +63,7 @@ check_is_bash() {
 }
 
 check_confirmation() {
-  echo -e "${YELLOW}#${RESET} This is a very specific fix script for a very specific issue. You probably don't need to run this unless you were specifically directed to by the NOMAD team."
+  echo -e "${YELLOW}#${RESET} This is a very specific fix script for a very specific issue. You probably don't need to run this unless you were specifically directed to by the Waypoint team."
   echo -e "${YELLOW}#${RESET} Please ensure you have a backup of your data before proceeding."
   read -rp "Do you want to continue? (y/N) " response
   if [[ ! "$response" =~ ^[Yy]$ ]]; then
@@ -237,5 +237,5 @@ echo -e "${GREEN}#${RESET} All fixes applied successfully!"
 echo -e "${GREEN}#${RESET}"
 echo -e "${GREEN}#${RESET} The updater sidecar can now install RC and stable versions correctly."
 echo -e "${GREEN}#${RESET} The remaining fix (admin service target_tag support) will apply"
-echo -e "${GREEN}#${RESET} automatically the next time you update NOMAD via the UI."
+echo -e "${GREEN}#${RESET} automatically the next time you update Waypoint via the UI."
 echo -e "${GREEN}#########################################################################${RESET}\n"

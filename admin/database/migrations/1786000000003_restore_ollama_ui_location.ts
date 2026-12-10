@@ -8,7 +8,7 @@ export default class extends BaseSchema {
     // Repair installs hit by #1581. Before the fix, editing the AI Assistant replaced its "/chat"
     // ui_location with the first host port (Ollama's API on 11434), or with null when every port was
     // removed. The edit also set is_user_modified, so the seeder skips the row and never restores it.
-    // The AI Assistant's UI is NOMAD's own /chat route regardless of Ollama's ports, so forcing it back
+    // The AI Assistant's UI is Waypoint's own /chat route regardless of Ollama's ports, so forcing it back
     // is safe and leaves container_config alone.
     this.defer(async (db) => {
       await db

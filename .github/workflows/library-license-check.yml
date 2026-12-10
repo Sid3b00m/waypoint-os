@@ -1,0 +1,15 @@
+name: Library license check
+
+on:
+  pull_request:
+    paths:
+      - 'collections/survival-library.json'
+      - 'scripts/check_library_licenses.py'
+      - '.github/workflows/library-license-check.yml'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_library_licenses.py

@@ -219,7 +219,7 @@ Results stay on this box; Waypoint OS has no community leaderboard.
 While you have internet, periodically check for updates:
 
 1. Go to **Settings → Check for Updates**
-2. If updates are available, click to install
+2. If updates are available, click **Start Update** (Waypoint backs up your setup first and downloads the new version from GitHub)
 3. Wait for the update to complete (your server will restart)
 
 Content updates (Wikipedia, maps, etc.) can be managed separately from software updates.

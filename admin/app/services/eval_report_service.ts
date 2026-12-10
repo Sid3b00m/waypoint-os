@@ -28,7 +28,7 @@ export class EvalReportService {
   ): Promise<ReportMeta> {
     const [git, nomadVersion, platform] = await Promise.all([
       readGitState(),
-      readNomadVersion(),
+      readWaypointVersion(),
       readPlatform(),
     ])
     return {
@@ -139,7 +139,7 @@ async function readGitState() {
   }
 }
 
-async function readNomadVersion(): Promise<string | null> {
+async function readWaypointVersion(): Promise<string | null> {
   try {
     const pkg = JSON.parse(await readFile(resolve(join(process.cwd(), '..', 'package.json')), 'utf8'))
     return pkg.version ?? null

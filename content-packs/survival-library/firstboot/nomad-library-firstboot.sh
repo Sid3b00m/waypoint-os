@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # nomad-library-firstboot.sh: one-shot first-boot setup for books + the free survival library.
-#   1. waits for the NOMAD admin API
+#   1. waits for the Waypoint admin API
 #   2. installs the Books app (Calibre-Web-Automated, service nomad_calibreweb) if missing
 #   3. turns on web uploads in Books
 #   4. gets the survival library: USB pack if one is plugged in, else download if online

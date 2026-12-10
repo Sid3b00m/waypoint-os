@@ -1,4 +1,4 @@
-"""Curated source list for the NOMAD free survival library.
+"""Curated source list for the Waypoint free survival library.
 
 Only legally redistributable items: US federal government works (17 USC 105,
 Distribution A where military), US public domain (published before 1931),

@@ -24,7 +24,7 @@ export default class extends BaseSchema {
         .delete()
 
       // Currently installed → a running 0.12.8 container holds port 8300 + a bind mount. Keep the
-      // row (it's Nomad's only handle to open/stop/uninstall that container) but flag it deprecated
+      // row (it's Waypoint's only handle to open/stop/uninstall that container) but flag it deprecated
       // so it shows a "Legacy" badge and drops out of the catalog once the user uninstalls it.
       await db
         .from(this.tableName)

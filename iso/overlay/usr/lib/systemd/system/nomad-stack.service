@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad management stack (Command Center, MySQL, Valkey, Dozzle, updater, disk collector)
+Description=Waypoint management stack (Command Center, MySQL, Valkey, Dozzle, updater, disk collector)
 After=docker.service nomad-hwdetect.service nomad-identity.service network-online.target
 Wants=network-online.target
 Requires=docker.service

@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad live session: Calamares installer or automatic install
+Description=Waypoint live session: Calamares installer or automatic install
 After=systemd-user-sessions.service network.target casper.service
 Conflicts=getty@tty1.service
 ConditionKernelCommandLine=boot=casper

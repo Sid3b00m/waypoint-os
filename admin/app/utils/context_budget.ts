@@ -52,7 +52,7 @@ export type BudgetChunk = { text: string; metadata?: Record<string, any> }
 export type RagPlacement = 'tail' | 'front'
 
 export type BudgetInputs = {
-  /** Stable system blocks (NOMAD.md, formatting rules), in final order. */
+  /** Stable system blocks (WAYPOINT.md, formatting rules), in final order. */
   systemBlocks: BudgetMessage[]
   /** Prior conversation, oldest first, excluding the current question. */
   history: BudgetMessage[]

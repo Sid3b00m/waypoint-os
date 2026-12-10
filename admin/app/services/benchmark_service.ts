@@ -57,15 +57,15 @@ const SCORE_WEIGHTS = {
 // Score = 1000 × Π( (raw_i / ref_i) ^ w_i )  (weighted geometric mean, log domain).
 //
 // These constants + the computation below MUST stay byte-identical to the
-// leaderboard's score_service.ts (computeNomadScoreV2): the client shows this
+// leaderboard's score_service.ts (computeWaypointScoreV2): the client shows this
 // score immediately after a run, and the server recomputes the same value from
 // the raw channels on submit. Any drift makes the displayed score disagree with
 // the leaderboard. FROZEN under benchmark_version 2.0.0 — Reference Build =
-// NOMAD6 (Ryzen 9 PRO 8945HS / 780M / 64GB, kernel 6.17), measured median-of-N
+// Reference box (Ryzen 9 PRO 8945HS / 780M / 64GB, kernel 6.17), measured median-of-N
 // with direct-I/O disk 2026-07-12. There are NO clamps here; outlier control is
 // the server's rejection gates + quarantine, not the score math.
 const REFERENCE_SCORES_V2 = {
-  // Measured on the Reference Build (NOMAD6, 780M) with llama3.1:8b under the v2
+  // Measured on the Reference Build (780M) with llama3.1:8b under the v2
   // harness (VRAM evict + unload + num_predict=256 + median-of-3), iGPU
   // acceleration enabled (OLLAMA_IGPU_ENABLE — the config PR #1074 ships fleet-
   // wide). Must stay byte-identical to the leaderboard's score_service.ts. Final
@@ -115,7 +115,7 @@ const SYSBENCH_CONTAINER_NAME = 'nomad_benchmark_sysbench'
 // failing to differentiate hardware. An 8B is compute/bandwidth-bound and scales
 // with real GPU capability. Non-thinking (deterministic workload). Changing this
 // re-baselines REFERENCE_SCORES_V2.ai_tokens_per_second — re-measure on the
-// Reference Build (NOMAD6) before shipping.
+// Reference Build before shipping.
 const AI_BENCHMARK_MODEL = 'llama3.1:8b'
 const AI_BENCHMARK_PROMPT = 'Explain recursion in programming in exactly 100 words.'
 // Cap generation so the workload is bounded and comparable across machines rather
@@ -487,14 +487,14 @@ export class BenchmarkService {
 
       // Calculate Waypoint scores (v1 legacy + v2 uncapped)
       this._updateStatus('calculating_score', 'Calculating Waypoint score...')
-      const nomadScore = this._calculateNomadScore(systemScores, aiScores)
+      const nomadScore = this._calculateWaypointScore(systemScores, aiScores)
 
       // v2 requires a complete run of every channel (system raws + AI). Only a
       // full benchmark with AI qualifies; otherwise nomad_score_v2 stays null.
       let nomadScoreV2: number | null = null
       if (systemRaws && aiScores.ai_tokens_per_second && aiScores.ai_tokens_per_second > 0) {
         try {
-          nomadScoreV2 = this._calculateNomadScoreV2({
+          nomadScoreV2 = this._calculateWaypointScoreV2({
             ai_tokens_per_second: aiScores.ai_tokens_per_second,
             cpu_events_single: systemRaws.cpu_events_single,
             cpu_events_multi: systemRaws.cpu_events_multi,
@@ -950,7 +950,7 @@ export class BenchmarkService {
   /**
    * Calculate weighted Waypoint score
    */
-  private _calculateNomadScore(
+  private _calculateWaypointScore(
     systemScores: SystemScores | null,
     aiScores: Partial<AIScores>
   ): number {
@@ -1008,7 +1008,7 @@ export class BenchmarkService {
   /**
    * Calculate the Waypoint Score v2 from raw channel values.
    *
-   * Byte-identical to the leaderboard's computeNomadScoreV2 (score_service.ts):
+   * Byte-identical to the leaderboard's computeWaypointScoreV2 (score_service.ts):
    * the weighted geometric mean vs the frozen Reference Build, computed in the
    * log domain, rounded to one decimal. NO clamps. Throws if any channel is
    * <= 0 — a full v2 run measures every channel, and log2 of a non-positive
@@ -1016,12 +1016,12 @@ export class BenchmarkService {
    * a user input to clamp. Every scored channel (incl. AI) is required; callers
    * only invoke this for a complete full-benchmark run.
    */
-  private _calculateNomadScoreV2(raws: ScoreRawsV2): number {
+  private _calculateWaypointScoreV2(raws: ScoreRawsV2): number {
     let logSum = 0
     for (const channel of SCORE_CHANNELS_V2) {
       const raw = raws[channel]
       if (!(raw > 0)) {
-        throw new Error(`_calculateNomadScoreV2: channel "${channel}" must be > 0 (got ${raw})`)
+        throw new Error(`_calculateWaypointScoreV2: channel "${channel}" must be > 0 (got ${raw})`)
       }
       const ratio = raw / REFERENCE_SCORES_V2[channel]
       logSum += SCORE_WEIGHTS_V2[channel] * Math.log2(ratio)

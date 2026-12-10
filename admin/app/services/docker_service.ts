@@ -177,7 +177,7 @@ export class DockerService {
   }
 
   /**
-   * Fetches the status of all Docker containers related to Nomad services. (those prefixed with 'nomad_')
+   * Fetches the status of all Docker containers related to Waypoint services. (those prefixed with 'nomad_')
    * Results are cached for 5 seconds and concurrent callers share a single in-flight request,
    * preventing Docker socket congestion during rapid page navigation.
    */
@@ -886,7 +886,7 @@ export class DockerService {
         ...(containerConfig?.ExposedPorts && { ExposedPorts: containerConfig.ExposedPorts }),
         Env: env,
         ...(service.container_command ? { Cmd: service.container_command.split(' ') } : {}),
-        // Ensure container is attached to the Nomad docker network in production
+        // Ensure container is attached to the Waypoint docker network in production
         ...(process.env.NODE_ENV === 'production' && {
           NetworkingConfig: {
             EndpointsConfig: {
@@ -923,7 +923,7 @@ export class DockerService {
         //
         // Retrying rather than pre-checking is also deliberate. The admin runs in its
         // own container, so stat()ing /dev/kfd here describes the admin's namespace,
-        // not the host's. Verified on NOMAD6, a working ROCm box: /dev/kfd is present
+        // not the host's. Verified on a working ROCm test box: /dev/kfd is present
         // on the host and absent inside the admin container, so a pre-check would
         // strip GPU passthrough from a machine where it works.
         if (!amdGpuConfigured || !this._isMissingDeviceError(error)) throw error
@@ -980,19 +980,19 @@ export class DockerService {
       // Remove from active installs tracking
       this.activeInstallations.delete(service.service_name)
 
-      // If Ollama was just installed, trigger Nomad docs discovery and embedding
+      // If Ollama was just installed, trigger Waypoint docs discovery and embedding
       if (service.service_name === SERVICE_NAMES.OLLAMA) {
         logger.info('[DockerService] Ollama installation complete. Default behavior is to not enable chat suggestions.')
         await KVStore.setValue('chat.suggestionsEnabled', false)
 
-        logger.info('[DockerService] Ollama installation complete. Triggering Nomad docs discovery...')
+        logger.info('[DockerService] Ollama installation complete. Triggering Waypoint docs discovery...')
         
         // Need to use dynamic imports here to avoid circular dependency
         const ollamaService = new (await import('./ollama_service.js')).OllamaService()
         const ragService = new (await import('./rag_service.js')).RagService(this, ollamaService)
 
-        ragService.discoverNomadDocs().catch((error) => {
-          logger.error('[DockerService] Failed to discover Nomad docs:', error)
+        ragService.discoverWaypointDocs().catch((error) => {
+          logger.error('[DockerService] Failed to discover Waypoint docs:', error)
         })
       }
 

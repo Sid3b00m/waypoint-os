@@ -129,6 +129,10 @@ export default class SettingsController {
         updateAvailable: updateInfo.updateAvailable,
         latestVersion: updateInfo.latestVersion,
         currentVersion: updateInfo.currentVersion,
+        latestTag: updateInfo.latestTag ?? null,
+        source: updateInfo.source ?? null,
+        releaseUrl: updateInfo.releaseUrl ?? null,
+        repository: updateInfo.repository ?? null,
       },
     })
   }

@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad first boot: machine-id, SSH host keys, hostname
+Description=Waypoint first boot: machine-id, SSH host keys, hostname
 DefaultDependencies=no
 After=local-fs.target systemd-remount-fs.service
 Before=ssh.service sshd.service docker.service nomad-stack.service network-pre.target avahi-daemon.service

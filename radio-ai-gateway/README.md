@@ -318,7 +318,7 @@ Not legal advice. Rule text was checked on eCFR (current 47 CFR) on 2026-11-30.
   `network_mode: host` so it can reach Ollama on the LAN. The image is Python 3.12-slim with
   PortAudio, espeak-ng and multimon-ng. It should build on amd64 and arm64 (Pi 4/5), but the image hasn't been built yet because there was no Docker on the build box.
 * **Waypoint OS:** run the same container as a custom app on the Waypoint OS host if the radio
-  interface is plugged into that machine. Point `llm.endpoints` at Nomad's Ollama.
+  interface is plugged into that machine. Point `llm.endpoints` at Waypoint's Ollama.
 * **Raspberry Pi:** a Pi 4 or 5 handles `tiny.en` or `base.en` STT and Piper medium voices. Use the
   `rpi-gpio` preset or an AIOC or Digirig.
 

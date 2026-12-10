@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from 'react'
 import { IconAlertCircle, IconArrowBigUpLines, IconCheck, IconCircleCheck, IconReload } from '@tabler/icons-react'
 import { SystemUpdateStatus } from '../../../types/system'
 import api from '~/lib/api'
-import Input from '~/components/inputs/Input'
 import Switch from '~/components/inputs/Switch'
 import { useMutation } from '@tanstack/react-query'
 import { useNotifications } from '~/context/NotificationContext'
@@ -22,11 +21,25 @@ type Props = {
   latestVersion: string
   currentVersion: string
   earlyAccess: boolean
+  /** Git tag on GitHub the update installs, and whether it is a published release or only a tag. */
+  latestTag?: string | null
+  source?: 'release' | 'tag' | null
+  releaseUrl?: string | null
+  repository?: string | null
 }
+
+const WAYPOINT_RELEASES_URL = 'https://github.com/Sid3b00m/waypoint-os/releases'
 
 const STAGE_LABELS: Record<SystemUpdateStatus['stage'], string> = {
   idle: 'Preparing Update',
   starting: 'Starting Update',
+  downloading: 'Downloading from GitHub',
+  building: 'Building the New Version',
+  applying: 'Switching to the New Version',
+  verifying: 'Checking the New Version',
+  'host-files': 'Updating System Files',
+  'rolling-back': 'Restoring the Previous Version',
+  pruning: 'Cleaning Up',
   pulling: 'Pulling Images',
   pulled: 'Images Pulled',
   recreating: 'Recreating Containers',
@@ -34,7 +47,12 @@ const STAGE_LABELS: Record<SystemUpdateStatus['stage'], string> = {
   error: 'Update Failed',
 }
 
+// Stages after which the Command Center restarts; a return to 'idle' then means the update finished.
 const ADVANCED_STAGES: ReadonlySet<SystemUpdateStatus['stage']> = new Set([
+  'applying',
+  'verifying',
+  'host-files',
+  'pruning',
   'pulling',
   'pulled',
   'recreating',
@@ -49,7 +67,6 @@ export default function SystemUpdatePage(props: { system: Props }) {
   const [error, setError] = useState<string | null>(null)
   const [showLogs, setShowLogs] = useState(false)
   const [logs, setLogs] = useState<string>('')
-  const [email, setEmail] = useState('')
   const [versionInfo, setVersionInfo] = useState<Omit<Props, 'earlyAccess'>>(props.system)
   const [showConnectionLostNotice, setShowConnectionLostNotice] = useState(false)
   // Tracks whether this update session has progressed past 'idle'/'starting'.
@@ -126,7 +143,7 @@ export default function SystemUpdatePage(props: { system: Props }) {
       setIsUpdating(true)
       const response = await api.startSystemUpdate()
       if (!response || !response.success) {
-        throw new Error('Failed to start update')
+        throw new Error(response?.error || response?.message || 'Failed to start update')
       }
     } catch (err: any) {
       setIsUpdating(false)
@@ -156,14 +173,25 @@ export default function SystemUpdatePage(props: { system: Props }) {
           updateAvailable: data.updateAvailable,
           latestVersion: data.latestVersion,
           currentVersion: data.currentVersion,
+          latestTag: data.latestTag ?? null,
+          source: data.source ?? null,
+          releaseUrl: data.releaseUrl ?? null,
+          repository: data.repository ?? versionInfo.repository ?? null,
         })
+        if (!data.success) {
+          // GitHub unreachable or rate limited: the last known result is kept, say why
+          const message = data.message || 'Could not reach GitHub to check for updates.'
+          setError(message)
+          addNotification({ type: 'error', message })
+          return
+        }
         if (data.updateAvailable) {
           addNotification({
             type: 'success',
             message: `Update available: ${data.latestVersion}`,
           })
         } else {
-          addNotification({ type: 'success', message: 'System is up to date' })
+          addNotification({ type: 'success', message: data.message || 'System is up to date' })
         }
         setError(null)
       }
@@ -209,28 +237,6 @@ export default function SystemUpdatePage(props: { system: Props }) {
     },
   })
 
-  const subscribeToReleaseNotesMutation = useMutation({
-    mutationKey: ['subscribeToReleaseNotes'],
-    mutationFn: (email: string) => api.subscribeToReleaseNotes(email),
-    onSuccess: (data) => {
-      if (data && data.success) {
-        addNotification({ type: 'success', message: 'Successfully subscribed to release notes!' })
-        setEmail('')
-      } else {
-        addNotification({
-          type: 'error',
-          message: `Failed to subscribe: ${data?.message || 'Unknown error'}`,
-        })
-      }
-    },
-    onError: (error: any) => {
-      addNotification({
-        type: 'error',
-        message: `Error subscribing to release notes: ${error.message || 'Unknown error'}`,
-      })
-    },
-  })
-
   return (
     <SettingsLayout>
       <Head title="System Update" />
@@ -239,7 +245,7 @@ export default function SystemUpdatePage(props: { system: Props }) {
           <div className="mb-8">
             <h1 className="text-4xl font-bold text-desert-green mb-2">System Update</h1>
             <p className="text-desert-stone-dark">
-              Keep your Project NOMAD instance up to date with the latest features and
+              Keep your Waypoint OS instance up to date with the latest features and
               improvements.
             </p>
           </div>
@@ -287,9 +293,23 @@ export default function SystemUpdatePage(props: { system: Props }) {
                   </h2>
                   <p className="text-desert-stone-dark mb-6">
                     {versionInfo.updateAvailable
-                      ? `A new version (${versionInfo.latestVersion}) is available for your Project NOMAD instance.`
+                      ? `A new version (${versionInfo.latestVersion}) is available for your Waypoint OS instance.`
                       : 'Your system is running the latest version!'}
                   </p>
+                  {versionInfo.updateAvailable && versionInfo.latestTag && (
+                    <p className="text-sm text-desert-stone mb-6 -mt-4">
+                      {versionInfo.source === 'tag' ? 'Version tag ' : 'Release '}
+                      <a
+                        href={versionInfo.releaseUrl || WAYPOINT_RELEASES_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline text-desert-green"
+                      >
+                        {versionInfo.latestTag}
+                      </a>{' '}
+                      on GitHub ({versionInfo.repository || 'Sid3b00m/waypoint-os'})
+                    </p>
+                  )}
                 </>
               )}
 
@@ -381,9 +401,9 @@ export default function SystemUpdatePage(props: { system: Props }) {
                     1
                   </div>
                   <div>
-                    <p className="font-medium text-desert-stone-dark">Pull Latest Images</p>
+                    <p className="font-medium text-desert-stone-dark">Download from GitHub</p>
                     <p className="text-sm text-desert-stone">
-                      Downloads the newest Docker images for all core containers
+                      Downloads the source of the new version from GitHub (Sid3b00m/waypoint-os). Nothing is downloaded from anywhere else.
                     </p>
                   </div>
                 </div>
@@ -392,15 +412,26 @@ export default function SystemUpdatePage(props: { system: Props }) {
                     2
                   </div>
                   <div>
-                    <p className="font-medium text-desert-stone-dark">Recreate Containers</p>
+                    <p className="font-medium text-desert-stone-dark">Back Up and Build</p>
                     <p className="text-sm text-desert-stone">
-                      Safely stops and recreates all core containers with the new images
+                      Saves your current setup to /var/backups/waypoint-update, then builds the new version on this machine while everything keeps running
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="flex-shrink-0 w-6 h-6 rounded-full bg-desert-green text-white flex items-center justify-center text-sm font-bold">
                     3
+                  </div>
+                  <div>
+                    <p className="font-medium text-desert-stone-dark">Switch and Verify</p>
+                    <p className="text-sm text-desert-stone">
+                      Restarts the Command Center on the new version and checks it starts properly. If it does not, the previous version is restored automatically
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <div className="flex-shrink-0 w-6 h-6 rounded-full bg-desert-green text-white flex items-center justify-center text-sm font-bold">
+                    4
                   </div>
                   <div>
                     <p className="font-medium text-desert-stone-dark">Automatic Reload</p>
@@ -430,13 +461,13 @@ export default function SystemUpdatePage(props: { system: Props }) {
             <Alert
               type="info"
               title="Backup Reminder"
-              message="While updates are designed to be safe, it's always recommended to backup any critical data before proceeding."
+              message="Your current setup is backed up automatically before an update, but it's still a good idea to back up any critical data first."
               variant="solid"
             />
             <Alert
               type="warning"
               title="Temporary Downtime"
-              message="Services will be briefly unavailable during the update process. This typically takes 2-5 minutes depending on your internet connection."
+              message="Building the new version takes about 10-20 minutes and needs an internet connection; everything keeps working meanwhile. The Command Center is then unavailable for about a minute while it restarts."
               variant="solid"
             />
           </div>
@@ -449,49 +480,26 @@ export default function SystemUpdatePage(props: { system: Props }) {
               }}
               disabled={updateSettingMutation.isPending}
               label="Enable Early Access"
-              description="Receive release candidate (RC) versions before they are officially released. Note: RC versions may contain bugs and are not recommended for environments where stability and data integrity are critical."
+              description="Also offer pre-releases from GitHub (release candidates and test builds) before they are officially released. Note: pre-releases may contain bugs and are not recommended for environments where stability and data integrity are critical."
             />
           </div>
           <CoreAutoUpdateSection />
           <AppAutoUpdateSection />
           <ContentAutoUpdateSection />
           <ContentUpdatesSection />
-          <div className="bg-surface-primary rounded-lg border shadow-md overflow-hidden py-6 mt-12">
-            <div className="flex flex-col md:flex-row justify-between items-center p-8 gap-y-8 md:gap-y-0 gap-x-8">
-              <div>
-                <h2 className="max-w-xl text-lg font-bold text-desert-green sm:text-xl lg:col-span-7">
-                  Want to stay updated with the latest from Project NOMAD? Subscribe to receive
-                  release notes directly to your inbox. Unsubscribe anytime.
-                </h2>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex gap-x-3">
-                  <Input
-                    name="email"
-                    label=""
-                    type="email"
-                    placeholder="Your email address"
-                    disabled={false}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full"
-                    containerClassName="!mt-0"
-                  />
-                  <StyledButton
-                    variant="primary"
-                    disabled={!email}
-                    onClick={() => subscribeToReleaseNotesMutation.mutateAsync(email)}
-                    loading={subscribeToReleaseNotesMutation.isPending}
-                  >
-                    Subscribe
-                  </StyledButton>
-                </div>
-                <p className="mt-2 text-sm text-desert-stone-dark">
-                  We care about your privacy. Project NOMAD will never share your email with
-                  third parties or send you spam.
-                </p>
-              </div>
-            </div>
+          <div className="bg-surface-primary rounded-lg border shadow-md overflow-hidden mt-12 p-8">
+            <h2 className="text-lg font-bold text-desert-green sm:text-xl">Release notes</h2>
+            <p className="mt-2 text-desert-stone-dark">
+              Every Waypoint OS release and its notes are published on GitHub.{' '}
+              <a
+                href={WAYPOINT_RELEASES_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="underline text-desert-green"
+              >
+                See all releases
+              </a>
+            </p>
           </div>
 
           {showLogs && (

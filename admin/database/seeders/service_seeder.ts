@@ -30,7 +30,7 @@ type ServiceSeedRecord = Omit<
 
 export default class ServiceSeeder extends BaseSeeder {
   // Use environment variable with fallback to production default
-  private static NOMAD_STORAGE_ABS_PATH = env.get(
+  private static WAYPOINT_STORAGE_ABS_PATH = env.get(
     'NOMAD_STORAGE_PATH',
     '/opt/project-nomad/storage'
   )
@@ -50,7 +50,7 @@ export default class ServiceSeeder extends BaseSeeder {
       container_config: JSON.stringify({
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/zim:/data`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/zim:/data`],
           PortBindings: { '8080/tcp': [{ HostPort: '8090' }] },
         },
         ExposedPorts: { '8080/tcp': {} },
@@ -76,11 +76,11 @@ export default class ServiceSeeder extends BaseSeeder {
       container_config: JSON.stringify({
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/qdrant:/qdrant/storage`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/qdrant:/qdrant/storage`],
           PortBindings: { '6333/tcp': [{ HostPort: '6333' }], '6334/tcp': [{ HostPort: '6334' }] },
         },
         ExposedPorts: { '6333/tcp': {}, '6334/tcp': {} },
-        // Disable anonymous telemetry — NOMAD is offline-first
+        // Disable anonymous telemetry — Waypoint is offline-first
         Env: ['QDRANT__TELEMETRY_DISABLED=true'],
       }),
       ui_location: '6333',
@@ -104,7 +104,7 @@ export default class ServiceSeeder extends BaseSeeder {
       container_config: JSON.stringify({
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/ollama:/root/.ollama`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/ollama:/root/.ollama`],
           PortBindings: { '11434/tcp': [{ HostPort: '11434' }] },
         },
         ExposedPorts: { '11434/tcp': {} },
@@ -156,7 +156,7 @@ export default class ServiceSeeder extends BaseSeeder {
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '8080/tcp': [{ HostPort: '8200' }] },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/flatnotes:/data`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/flatnotes:/data`],
         },
         ExposedPorts: { '8080/tcp': {} },
         Env: ['FLATNOTES_AUTH_TYPE=none'],
@@ -196,7 +196,7 @@ export default class ServiceSeeder extends BaseSeeder {
           // and every content page fails with ERR_CONNECTION_REFUSED. The image's default 8081 is
           // unused here. The image refuses to start without /kolibri mounted (KOLIBRI_HOME = /kolibri).
           PortBindings: { '8080/tcp': [{ HostPort: '8310' }], '8311/tcp': [{ HostPort: '8311' }] },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/kolibri-gen2:/kolibri`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/kolibri-gen2:/kolibri`],
         },
         ExposedPorts: { '8080/tcp': {}, '8311/tcp': {} },
         Env: ['KOLIBRI_ZIP_CONTENT_PORT=8311'],
@@ -227,8 +227,8 @@ export default class ServiceSeeder extends BaseSeeder {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '8080/tcp': [{ HostPort: '8400' }] },
           Binds: [
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/stirling-pdf/configs:/configs`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/stirling-pdf/logs:/logs`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/stirling-pdf/configs:/configs`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/stirling-pdf/logs:/logs`,
           ],
         },
         ExposedPorts: { '8080/tcp': {} },
@@ -272,16 +272,16 @@ export default class ServiceSeeder extends BaseSeeder {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '80/tcp': [{ HostPort: '8410' }] },
           Binds: [
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/filebrowser/files:/srv`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/filebrowser/db:/db`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books:/srv/books`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/filebrowser/files:/srv`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/filebrowser/db:/db`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/books:/srv/books`,
             // Drop folder watched by the Books app (Calibre-Web-Automated): anything uploaded
             // here through File Browser is imported into the library and then removed.
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books-inbox:/srv/books-inbox`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/maps:/srv/maps`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/media:/srv/media`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/kb_uploads:/srv/kb_uploads`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/zim:/srv/zim`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/books-inbox:/srv/books-inbox`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/maps:/srv/maps`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/media:/srv/media`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/kb_uploads:/srv/kb_uploads`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/zim:/srv/zim`,
           ],
         },
         ExposedPorts: { '80/tcp': {} },
@@ -322,7 +322,7 @@ export default class ServiceSeeder extends BaseSeeder {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '8080/tcp': [{ HostPort: '8420' }] },
           // Written by DockerService._runPreinstallActions__BooksProxy().
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books-proxy/default.conf:/etc/nginx/conf.d/default.conf:ro`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/books-proxy/default.conf:/etc/nginx/conf.d/default.conf:ro`],
         },
         ExposedPorts: { '8080/tcp': {} },
       }),
@@ -356,16 +356,16 @@ export default class ServiceSeeder extends BaseSeeder {
           // The admin UI is only reachable on the box itself (or an SSH tunnel) at 127.0.0.1:8421.
           PortBindings: { '8083/tcp': [{ HostIp: '127.0.0.1', HostPort: '8421' }] },
           Binds: [
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/calibreweb/config:/config`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/calibreweb/config:/config`,
             // The same library is mounted at both paths: /calibre-library is where CWA looks,
             // /books keeps installs that were configured under plain Calibre-Web working.
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books:/calibre-library`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books:/books`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/books:/calibre-library`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/books:/books`,
             // Watched drop folder. Files are imported, converted if configured, then DELETED.
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/books-inbox:/cwa-book-ingest`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/books-inbox:/cwa-book-ingest`,
             // Downloaded content packs (free survival library), read-only, so
             // nomad-library-import can `calibredb add` them with full metadata.
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/library:/nomad-library:ro`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/library:/nomad-library:ro`,
           ],
         },
         ExposedPorts: { '8083/tcp': {} },
@@ -473,7 +473,7 @@ export default class ServiceSeeder extends BaseSeeder {
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '7745/tcp': [{ HostPort: '8470' }] },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/homebox:/data`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/homebox:/data`],
         },
         ExposedPorts: { '7745/tcp': {} },
       }),
@@ -499,7 +499,7 @@ export default class ServiceSeeder extends BaseSeeder {
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '80/tcp': [{ HostPort: '8480' }] },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/vaultwarden:/data`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/vaultwarden:/data`],
         },
         ExposedPorts: { '80/tcp': {} },
         // ROCKET_TLS points at the self-signed cert generated on install by
@@ -535,9 +535,9 @@ export default class ServiceSeeder extends BaseSeeder {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '8096/tcp': [{ HostPort: '8490' }] },
           Binds: [
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/jellyfin/config:/config`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/jellyfin/cache:/cache`,
-            `${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/media:/media`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/jellyfin/config:/config`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/jellyfin/cache:/cache`,
+            `${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/media:/media`,
           ],
         },
         ExposedPorts: { '8096/tcp': {} },
@@ -567,7 +567,7 @@ export default class ServiceSeeder extends BaseSeeder {
         HostConfig: {
           RestartPolicy: { Name: 'unless-stopped' },
           PortBindings: { '8391/tcp': [{ HostPort: '8460' }] },
-          Binds: [`${ServiceSeeder.NOMAD_STORAGE_ABS_PATH}/translate/models:/models`],
+          Binds: [`${ServiceSeeder.WAYPOINT_STORAGE_ABS_PATH}/translate/models:/models`],
         },
         ExposedPorts: { '8391/tcp': {} },
         // TRANSLATE_LANGS is the language set fetched on first start, about
@@ -575,7 +575,7 @@ export default class ServiceSeeder extends BaseSeeder {
         // Manage > Edit; the container re-checks on restart and only fetches
         // what is missing.
         Env: [
-          // Reached by container name on the shared NOMAD network, which
+          // Reached by container name on the shared Waypoint network, which
           // DockerService attaches every managed container to. Using the name
           // rather than a host port means this survives the library being
           // remapped.

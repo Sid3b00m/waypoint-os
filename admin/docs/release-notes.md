@@ -13,6 +13,12 @@ Waypoint OS releases are published at [github.com/Sid3b00m/waypoint-os/releases]
 - Removed: Creator Packs, MeshCore Web (catalog), community leaderboard sharing, release-note e-mail sign-up.
 - New NOTICE and THIRD_PARTY_LICENSES.md.
 
+### Updates from GitHub
+- **Check for Updates** asks GitHub (Sid3b00m/waypoint-os) for the newest release, or the newest version tag when no release is published, and compares it with the running version. GitHub outages and rate limits (60 checks an hour) are reported on the page; the last known result is kept.
+- **Start Update** downloads that version's source from GitHub only, backs up the current setup to `/var/backups/waypoint-update/<date-time>/`, builds the new images on the box, switches over, and restores the previous version automatically if the new one doesn't start. On the ISO it also updates the Waypoint system files (with a backup of each replaced file).
+- `update_nomad.sh` does the same from the command line.
+- The AI assistant's custom instructions file is now `storage/WAYPOINT.md` (an existing `NOMAD.md` is renamed automatically).
+
 ## Base
 
 The Command Center is based on upstream version 1.35.2 (November 24, 2026), with the Waypoint OS additions: the installable ISO, GPU/SDR detection, the free survival library, Add Your Books, the radio AI gateway and the Waypoint dashboard tiles.

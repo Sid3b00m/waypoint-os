@@ -1,6 +1,6 @@
 import { ChatService } from '#services/chat_service'
 import { DockerService } from '#services/docker_service'
-import { OllamaService, type NomadChatUsage } from '#services/ollama_service'
+import { OllamaService, type WaypointChatUsage } from '#services/ollama_service'
 import { TokenCalibrationService } from '#services/token_calibration_service'
 import { RagPipelineService } from '#services/rag_pipeline_service'
 import { RagService } from '#services/rag_service'
@@ -373,7 +373,7 @@ export default class OllamaController {
    *
    * Best-effort throughout; a calibration failure must never affect the reply.
    */
-  private _recordUsage(model: string, trace: PipelineTrace, usage: NomadChatUsage): void {
+  private _recordUsage(model: string, trace: PipelineTrace, usage: WaypointChatUsage): void {
     if (trace.uncalibratedPromptTokens && usage.promptTokens) {
       this.tokenCalibration
         .record(model, trace.uncalibratedPromptTokens, usage.promptTokens)
@@ -478,8 +478,8 @@ export default class OllamaController {
 
     // Mirror post-install side effects: disable suggestions, trigger docs discovery
     await KVStore.setValue('chat.suggestionsEnabled', false)
-    this.ragService.discoverNomadDocs().catch((error) => {
-      logger.error('[OllamaController] Failed to discover Nomad docs:', error)
+    this.ragService.discoverWaypointDocs().catch((error) => {
+      logger.error('[OllamaController] Failed to discover Waypoint docs:', error)
     })
 
     return { success: true, message: 'Remote Ollama configured.' }

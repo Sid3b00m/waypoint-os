@@ -124,14 +124,14 @@ test('system blocks and the current question are never dropped', () => {
   const result = planPrompt(
     makeInputs({
       systemBlocks: [
-        { role: 'system', content: 'NOMAD.md instructions' },
+        { role: 'system', content: 'WAYPOINT.md instructions' },
         { role: 'system', content: 'Formatting rules' },
       ],
       history: history(200),
       contextWindow: 4096,
     })
   )
-  assert.ok(result.messages.some((m) => m.content === 'NOMAD.md instructions'))
+  assert.ok(result.messages.some((m) => m.content === 'WAYPOINT.md instructions'))
   assert.ok(result.messages.some((m) => m.content === 'Formatting rules'))
   assert.equal(result.messages.at(-1)!.content, 'What is the boiling time for water?')
   assert.equal(result.trace.queryTruncated, false)

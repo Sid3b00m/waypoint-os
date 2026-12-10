@@ -2,7 +2,7 @@ import { Head, router, usePage } from '@inertiajs/react'
 import { useRef, useState } from 'react'
 import StyledTable from '~/components/StyledTable'
 import SettingsLayout from '~/layouts/SettingsLayout'
-import { NomadOllamaModel } from '../../../types/ollama'
+import { WaypointOllamaModel } from '../../../types/ollama'
 import StyledButton from '~/components/StyledButton'
 import useServiceInstalledStatus from '~/hooks/useServiceInstalledStatus'
 import Alert from '~/components/Alert'
@@ -10,7 +10,7 @@ import { useNotifications } from '~/context/NotificationContext'
 import api from '~/lib/api'
 import { useModals } from '~/context/ModalContext'
 import StyledModal from '~/components/StyledModal'
-import type { NomadInstalledModel } from '../../../types/ollama'
+import type { WaypointInstalledModel } from '../../../types/ollama'
 import { SERVICE_NAMES } from '../../../constants/service_names'
 import { RAG_MIN_RELEVANCE_PRESETS, RESPONSE_STYLE_PRESETS } from '../../../constants/ollama'
 import Switch from '~/components/inputs/Switch'
@@ -27,8 +27,8 @@ import GpuPassthroughAlert from '~/components/GpuPassthroughAlert'
 
 export default function ModelsPage(props: {
   models: {
-    availableModels: NomadOllamaModel[]
-    installedModels: NomadInstalledModel[]
+    availableModels: WaypointOllamaModel[]
+    installedModels: WaypointInstalledModel[]
     settings: { chatSuggestionsEnabled: boolean; aiAssistantCustomName: string; remoteOllamaUrl: string; ollamaFlashAttention: boolean; autoThinking: boolean; tasksModel: string; ragEnabled: boolean; contextWindow: string; minRelevance: number; relevanceCheck: boolean; responseStyle: string }
     /** Effective window per installed model, as resolved by ContextWindowService. */
     resolvedContextWindows?: Record<string, number>
@@ -553,7 +553,7 @@ export default function ModelsPage(props: {
               Refresh Models
             </StyledButton>
           </div>
-          <StyledTable<NomadOllamaModel>
+          <StyledTable<WaypointOllamaModel>
             className="font-semibold mt-4"
             rowLines={true}
             columns={[
