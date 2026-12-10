@@ -10,16 +10,16 @@ import { SystemService } from '#services/system_service'
 import { SystemUpdateService } from '#services/system_update_service'
 import { ContainerRegistryService } from '#services/container_registry_service'
 import { isNewerVersion, parseMajorVersion } from '../utils/version.js'
-import { WAYPOINT_ADMIN_IMAGE_REPO, WAYPOINT_RELEASES_API_URL } from '../../constants/misc.js'
+import { WAYPOINT_RELEASES_API_URL, WAYPOINT_USER_AGENT } from '../../constants/misc.js'
+import { isSafeVersionTag } from '#services/github_release_service'
 import { isWithinWindow as isWithinWindowUtil } from '../utils/update_window.js'
 import {
-  checkImageDiskSpace,
+  getFreeBytes,
+  MIN_FREE_BYTES,
   type Blocker,
   type PreflightResult,
 } from '../utils/image_disk_preflight.js'
 
-/** Docker image repository for the Waypoint OS Command Center image (tag applied per-release). */
-const ADMIN_IMAGE_REPO = WAYPOINT_ADMIN_IMAGE_REPO
 const RELEASES_URL = WAYPOINT_RELEASES_API_URL
 
 /** Defaults for user-configurable settings (server-local time window + cool-off). */
@@ -133,11 +133,13 @@ export interface AutoUpdateStatus extends AutoUpdateConfig {
 @inject()
 export class AutoUpdateService {
   constructor(
-    private dockerService: DockerService,
+    // dockerService and containerRegistryService are no longer used here (updates are built from
+    // GitHub source, not pulled from a registry); kept so existing callers keep compiling.
+    protected dockerService: DockerService,
     private downloadService: DownloadService,
     private systemService: SystemService,
     private systemUpdateService: SystemUpdateService,
-    private containerRegistryService: ContainerRegistryService
+    protected containerRegistryService: ContainerRegistryService
   ) {}
 
   /** In-process cache of the last successful releases fetch (per-process). */
@@ -215,8 +217,8 @@ export class AutoUpdateService {
 
     try {
       const response = await axios.get(RELEASES_URL, {
-        headers: { Accept: 'application/vnd.github+json' },
-        timeout: 5000,
+        headers: { 'Accept': 'application/vnd.github+json', 'User-Agent': WAYPOINT_USER_AGENT },
+        timeout: 8000,
       })
       if (!Array.isArray(response.data)) {
         throw new Error('Unexpected response from GitHub releases API')
@@ -250,7 +252,9 @@ export class AutoUpdateService {
 
     const candidates = releases
       .filter((r) => r && !r.draft && !r.prerelease && r.tag_name && r.published_at)
+      .filter((r) => isSafeVersionTag(String(r.tag_name).trim()))
       .map((r) => ({
+        tag: String(r.tag_name).trim(),
         version: String(r.tag_name).replace(/^v/, '').trim(),
         publishedAt: String(r.published_at),
       }))
@@ -265,7 +269,8 @@ export class AutoUpdateService {
 
     return {
       version: best.version,
-      tag: `v${best.version}`,
+      // The tag exactly as published on GitHub: the updater downloads that tag's source.
+      tag: best.tag,
       publishedAt: best.publishedAt,
     }
   }
@@ -328,32 +333,23 @@ export class AutoUpdateService {
     return { ok: blockers.length === 0, blockers }
   }
 
-  /** Returns a disk blocker if free space is insufficient, otherwise null. */
-  private async checkDiskSpace(targetTag: string): Promise<Blocker | null> {
-    const hostArch = await this.getHostArch()
-    return checkImageDiskSpace({
-      image: `${ADMIN_IMAGE_REPO}:${targetTag}`,
-      hostArch,
-      containerRegistryService: this.containerRegistryService,
-      systemService: this.systemService,
-    })
-  }
-
-  /** Map the Docker daemon's architecture string to OCI naming (amd64/arm64/...). */
-  private async getHostArch(): Promise<string> {
+  /**
+   * Updates are built on this machine from the GitHub source of the release, so they need room
+   * for the build (base image, npm packages, the new image). Never blocks when free space is
+   * unknown.
+   */
+  private async checkDiskSpace(_targetTag: string): Promise<Blocker | null> {
     try {
-      const info = await this.dockerService.docker.info()
-      const arch = info.Architecture || ''
-      const archMap: Record<string, string> = {
-        x86_64: 'amd64',
-        aarch64: 'arm64',
-        armv7l: 'arm',
-        amd64: 'amd64',
-        arm64: 'arm64',
+      const free = await getFreeBytes(this.systemService)
+      if (free === null || free >= MIN_FREE_BYTES) return null
+      const gib = (b: number) => `${(b / 1024 / 1024 / 1024).toFixed(1)} GiB`
+      return {
+        reason: `Insufficient disk space: ${gib(free)} free, ${gib(MIN_FREE_BYTES)} needed to build the update`,
+        severity: 'failure',
       }
-      return archMap[arch] || arch.toLowerCase()
-    } catch {
-      return 'amd64'
+    } catch (error) {
+      logger.warn(`[AutoUpdateService] Disk space check failed: ${error.message}`)
+      return null
     }
   }
 

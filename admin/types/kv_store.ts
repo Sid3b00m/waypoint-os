@@ -20,6 +20,10 @@ export const KV_STORE_SCHEMA = {
   'rag.relevanceCheck':         'boolean',
   'system.updateAvailable':     'boolean',
   'system.latestVersion':       'string',
+  // Newest version found on GitHub: its tag, whether it came from a release or a tag, and its page.
+  'system.latestTag':           'string',
+  'system.latestSource':        'string',
+  'system.latestUrl':           'string',
   'system.earlyAccess':         'boolean',
   'system.internetStatusTestUrl': 'string',
   'autoUpdate.enabled':         'boolean',

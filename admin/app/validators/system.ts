@@ -14,11 +14,6 @@ export const affectServiceValidator = vine.compile(
   })
 )
 
-export const subscribeToReleaseNotesValidator = vine.compile(
-  vine.object({
-    email: vine.string().email().trim(),
-  })
-)
 
 export const checkLatestVersionValidator = vine.compile(
   vine.object({

@@ -87,8 +87,25 @@ export type WaypointDiskInfo = {
   }[]
 }
 
+export type SystemUpdateStage =
+  | 'idle'
+  | 'starting'
+  | 'downloading'
+  | 'building'
+  | 'applying'
+  | 'verifying'
+  | 'host-files'
+  | 'rolling-back'
+  | 'pruning'
+  // stages reported by the older image-pull updater
+  | 'pulling'
+  | 'pulled'
+  | 'recreating'
+  | 'complete'
+  | 'error'
+
 export type SystemUpdateStatus = {
-  stage: 'idle' | 'starting' | 'pulling' | 'pulled' | 'recreating' | 'complete' | 'error'
+  stage: SystemUpdateStage
   progress: number
   message: string
   timestamp: string
@@ -96,10 +113,16 @@ export type SystemUpdateStatus = {
 
 
 export type CheckLatestVersionResult = {
-  success: boolean,
-  updateAvailable: boolean,
-  currentVersion: string,
-  latestVersion: string,
+  success: boolean
+  updateAvailable: boolean
+  currentVersion: string
+  latestVersion: string
+  /** Git tag on GitHub the update would install (e.g. "v0.2.0"). */
+  latestTag?: string | null
+  /** Whether the newest version came from a GitHub release or only a version tag. */
+  source?: 'release' | 'tag' | null
+  releaseUrl?: string | null
+  repository?: string
   message?: string
 }
 

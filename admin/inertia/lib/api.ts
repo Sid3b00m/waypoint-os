@@ -959,8 +959,11 @@ class API {
 
   async startSystemUpdate() {
     return catchInternal(async () => {
-      const response = await this.client.post<{ success: boolean; message: string }>(
-        '/system/update'
+      // 409/503 carry a readable reason (no update found on GitHub, sidecar missing, already running)
+      const response = await this.client.post<{ success: boolean; message?: string; error?: string }>(
+        '/system/update',
+        undefined,
+        { validateStatus: (s) => (s >= 200 && s < 300) || s === 409 || s === 503 }
       )
       return response.data
     })()
@@ -981,16 +984,6 @@ class API {
       const errorMessage = error.response?.data?.error || error.message || 'Failed to submit benchmark'
       throw new Error(errorMessage)
     }
-  }
-
-  async subscribeToReleaseNotes(email: string) {
-    return catchInternal(async () => {
-      const response = await this.client.post<{ success: boolean; message: string }>(
-        '/system/subscribe-release-notes',
-        { email }
-      )
-      return response.data
-    })()
   }
 
   async syncRAGStorage() {

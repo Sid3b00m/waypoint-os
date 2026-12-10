@@ -120,7 +120,7 @@ The System Benchmark tests your hardware performance and generates a Waypoint Sc
 Go to **[System Benchmark →](/settings/benchmark)** to run one.
 
 ### What is the Early Access Channel?
-The Early Access Channel lets you opt in to receive release candidate builds with the latest features and improvements before they hit stable releases. You can enable or disable it from **Settings → Check for Updates**. Early access builds may contain bugs — if you prefer stability, stay on the stable channel.
+The Early Access Channel lets you opt in to receive GitHub pre-releases (release candidate builds) with the latest features and improvements before they hit stable releases. You can enable or disable it from **Settings → Check for Updates**. Early access builds may contain bugs — if you prefer stability, stay on the stable channel.
 
 ---
 
@@ -242,9 +242,9 @@ Kolibri passwords are managed separately:
 
 ### How do I update Waypoint?
 1. Go to **Settings → Check for Updates**
-2. If an update is available, click to install
-3. The system will download updates and restart automatically
-4. This typically takes 2-5 minutes
+2. Click **Check Again** — Waypoint asks GitHub (Sid3b00m/waypoint-os) for the newest release or version tag
+3. If an update is available, click **Start Update**. Your current setup is backed up to `/var/backups/waypoint-update/`, the new version is downloaded from GitHub and built on the box, and the Command Center restarts on it
+4. Building takes about 10-20 minutes with internet; the Command Center is only down for about a minute
 
 ### Should I update regularly?
 Yes, while you have internet access. Updates include:
@@ -268,9 +268,9 @@ Tip: New Wikipedia snapshots are released approximately monthly.
 
 ### What happens if an update fails?
 The system is designed to recover gracefully. If an update fails:
-1. The previous version should continue working
-2. Try the update again later
-3. Check Settings → System for error messages
+1. The previous version keeps working; if the new version doesn't start, the previous one is restored automatically
+2. Open **View Update Logs** on the update page to see what went wrong, then try again later
+3. The backup taken before the update is in `/var/backups/waypoint-update/<date-time>/`
 
 ### Command-Line Maintenance
 
@@ -290,7 +290,7 @@ sudo bash /opt/project-nomad/stop_nomad.sh
 ```bash
 sudo bash /opt/project-nomad/update_nomad.sh
 ```
-*Note: This updates the Command Center only, not individual apps. Update apps through the web interface.*
+*Note: This installs the newest Waypoint OS release from GitHub, the same way as the update page (backup first, automatic rollback). It updates the Command Center only, not individual apps. Update apps through the web interface.*
 
 **Uninstall Waypoint:**
 ```bash
