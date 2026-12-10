@@ -29,7 +29,18 @@ if [[ $ADMIN == 1 ]]; then
   ( cd "$ROOT/admin" && node ace build >/dev/null )
   tar -C "$ROOT/admin/build" --exclude node_modules --exclude tests -czf "$B/admin-build.tgz" .
   cp "$ROOT/admin/package-lock.json" "$B/admin-package-lock.json"
+  # the GPL-3.0 ZIM reader runs as a separate program next to the Command Center (built on the target)
+  if [[ -d $ROOT/zim-helper ]]; then
+    mkdir -p "$B/admin-extra/zim-helper"
+    ( cd "$ROOT/zim-helper" && cp package.json package-lock.json zim-helper.mjs LICENSE README.md "$B/admin-extra/zim-helper/" )
+  fi
+  # files the full image build ships outside /app/build: entrypoint, license texts, in-app docs
+  mkdir -p "$B/admin-extra/doc"
+  for f in LICENSE NOTICE THIRD_PARTY_LICENSES.md; do [[ -f $ROOT/$f ]] && cp "$ROOT/$f" "$B/admin-extra/doc/"; done
+  cp "$ROOT/install/entrypoint.sh" "$B/admin-extra/entrypoint.sh"
+  cp -r "$ROOT/admin/docs" "$B/admin-extra/docs"; cp "$ROOT/README.md" "$B/admin-extra/README.md"
 fi
+cp "$HERE"/migrate-*.sh "$B/" 2>/dev/null || true
 echo "$SHA $(date -u +%FT%TZ) dirty=$DIRTY" > "$B/VERSION"
 mkdir -p "$OUT"; tar -C "$STAGE" -czf "$OUT/$NAME.tar.gz" "$NAME"
 ls -l "$OUT/$NAME.tar.gz"; echo "$OUT/$NAME.tar.gz"

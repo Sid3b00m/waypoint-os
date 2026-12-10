@@ -61,10 +61,39 @@ if [[ -f $B/admin-build.tgz && -f $COMPOSE ]]; then
   [[ -z $base || $base == "<no value>" ]] && base=$cur
   ver=$(cut -d' ' -f1 "$B/VERSION"); tag="localhost/waypoint-os-admin:update-$ver"
   ctx=$(mktemp -d); mkdir "$ctx/app"; tar -C "$ctx/app" -xzf "$B/admin-build.tgz"
-  # dependency changes need a full image build (scripts/build-admin-image.sh); a code-only update is layered
-  if docker run --rm --entrypoint cat "$base" /app/package-lock.json 2>/dev/null | cmp -s - "$B/admin-package-lock.json"; then
-    printf 'FROM %s\nLABEL waypoint.update.base="%s" waypoint.update.version="%s"\nCOPY app/ /app/\n' "$base" "$base" "$ver" > "$ctx/Dockerfile"
-    say "building $tag on top of $base"
+  # dependency changes need a full image build (scripts/build-admin-image.sh); a code-only update is layered.
+  # Removed dependencies only (e.g. libzim moved out to zim-helper) are layered too, with npm prune.
+  docker run --rm --entrypoint cat "$base" /app/package-lock.json > "$ctx/base-lock.json" 2>/dev/null || true
+  deps=$(python3 - "$ctx/base-lock.json" "$B/admin-package-lock.json" <<'PY'
+import json, sys
+try:
+    old = json.load(open(sys.argv[1]))["packages"]; new = json.load(open(sys.argv[2]))["packages"]
+except Exception:
+    print("changed"); sys.exit()
+if old == new: print("same")
+elif all(k in old and old[k].get("version") == v.get("version") for k, v in new.items() if k): print("removed-only")
+else: print("changed")
+PY
+)
+  if [[ $deps == same || $deps == removed-only ]]; then
+    {
+      if [[ -d $B/admin-extra/zim-helper ]]; then
+        cp -r "$B/admin-extra" "$ctx/extra"
+        printf 'FROM %s AS zimhelper\nWORKDIR /zim-helper\nCOPY extra/zim-helper/package.json extra/zim-helper/package-lock.json ./\nRUN npm ci --omit=dev --no-audit --no-fund\nCOPY extra/zim-helper/ ./\n' "$base"
+      fi
+      printf 'FROM %s\nLABEL waypoint.update.base="%s" waypoint.update.version="%s"\n' "$base" "$base" "$ver"
+      # new-style bundle: start /app from a clean slate in this layer (the base image itself is untouched), so
+      # files removed upstream (old pages, logos) do not linger; node_modules, assets and version.json stay
+      [[ -d $B/admin-extra ]] && printf 'RUN find /app -mindepth 1 -maxdepth 1 ! -name node_modules ! -name storage ! -name assets ! -name version.json -exec rm -rf {} +\n'
+      printf 'COPY app/ /app/\n'
+      [[ $deps == removed-only ]] && printf 'RUN cd /app && (npm prune --omit=dev --offline --no-audit --no-fund || rm -rf node_modules/@openzim) && test ! -e node_modules/@openzim/libzim\n'
+      if [[ -d $B/admin-extra/zim-helper ]]; then
+        printf 'COPY --from=zimhelper /zim-helper /app/zim-helper\n'
+        printf 'COPY extra/doc/ /usr/share/doc/waypoint-os/\nCOPY extra/docs/ /app/docs/\nCOPY extra/README.md /app/README.md\n'
+        printf 'COPY extra/entrypoint.sh /usr/local/bin/entrypoint.sh\nRUN chmod +x /usr/local/bin/entrypoint.sh\n'
+      fi
+    } > "$ctx/Dockerfile"
+    say "building $tag on top of $base (dependencies: $deps)"
     docker build -q -t "$tag" "$ctx" >/dev/null
     sed -i "s|^\( *image:\) *localhost/waypoint-os-admin:.*|\1 $tag|" "$COMPOSE"
     grep -q "image: $tag" "$COMPOSE" || { say "ERROR: could not point compose at $tag"; exit 1; }
