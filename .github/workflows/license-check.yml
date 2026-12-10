@@ -21,10 +21,10 @@ jobs:
         working-directory: ./admin
       # Fails if a production dependency adds a license outside this allowlist.
       # Excluded packages are known and tracked in the license issue:
-      #   jsonlint-lines-primitives (UNKNOWN), duck (BSD*).
+      #   jsonlint-lines-primitives (UNKNOWN), duck (BSD*), waypoint-os-admin (the app itself).
       - run: >
           npx --yes license-checker-rseidelsohn --production
           --onlyAllow "MIT;ISC;Apache-2.0;BSD-3-Clause;BSD-2-Clause;BlueOak-1.0.0;Unlicense;MPL-2.0;CC0-1.0;CC-BY-4.0;0BSD;WTFPL;Zlib;AFL-2.1;LGPL-3.0-or-later"
-          --excludePackages "@mapbox/jsonlint-lines-primitives@2.0.2;duck@0.1.12"
+          --excludePackages "@mapbox/jsonlint-lines-primitives@2.0.2;duck@0.1.12;waypoint-os-admin@0.0.0"
           --summary
         working-directory: ./admin
