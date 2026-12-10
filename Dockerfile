@@ -98,6 +98,8 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=production-deps /app/node_modules /app/node_modules
 COPY --from=build /app/build /app
+# Apache-2.0 section 4(d): ship the license, NOTICE and third-party list with the image.
+COPY LICENSE NOTICE THIRD_PARTY_LICENSES.md /usr/share/doc/waypoint-os/
 COPY --from=zim-helper /zim-helper /app/zim-helper
 # Generate version.json from the VERSION build-arg so the image tag is the
 # single source of truth (previously copied root package.json, which drifted

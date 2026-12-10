@@ -1,14 +1,14 @@
 # Waypoint Free Survival Library (content pack)
 
-247 books, ~2.5 GB (spec 2026-12-01b): US military manuals (Distribution A), other US federal works
-(FEMA, CERT, EPA, NWCG, CISA, 47 CFR, USDA, NOAA/NWS, USPHS, ORNL), 55 USDA Farmers' Bulletins,
-US public-domain classics from Project Gutenberg and the Internet Archive (published before 1931),
-5 CC BY-SA Wikibooks (bundled in `bundled/`), and 2 Hesperian guides that are personal-use only
-(`redistributable: false`, `personal_use_only: true`: fetched from the source on the device, never
-packed or mirrored). Nothing comes from shadow libraries. Licenses are checked at build/harvest time
+245 books, ~2.5 GB (spec 2026-12-01b, `collections/survival-library.json`): US military manuals
+(Distribution A), other US federal works (FEMA, CERT, EPA, NWCG, CISA, 47 CFR, USDA, NOAA/NWS, USPHS,
+ORNL), 55 USDA Farmers' Bulletins, US public-domain classics from Project Gutenberg and the Internet
+Archive (published before 1931), and 5 CC BY-SA Wikibooks (bundled in `bundled/`). The build scripts
+also know 2 Hesperian guides that are personal-use only (`redistributable: false`); they are listed in
+`iso_excluded_ids` and are not part of the published collection, the ISO or any pack (247 - 2 = 245). Nothing comes from shadow libraries. Licenses are checked at build/harvest time
 using the Gutenberg RDF `dcterms:rights`, Internet Archive metadata, or US-government authorship.
 
-**Tiers.** `essentials` has 132 items (~580 MB) and is the first-boot default. `full` has all 247.
+**Tiers.** `essentials` has 130 items (~565 MB) and is the first-boot default. `full` has all 245.
 Each item has a `tier` field; `nomad-library-fetch --tier full` gets everything.
 
 **Internet Archive homestead set** (`ia_homestead.json`) was built with `ia_harvest.py` (subject

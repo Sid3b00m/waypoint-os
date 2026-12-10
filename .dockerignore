@@ -5,4 +5,5 @@ node_modules
 *.log
 admin/storage
 admin/node_modules
-admin/buildzim-helper/node_modules
+admin/build
+zim-helper/node_modules
