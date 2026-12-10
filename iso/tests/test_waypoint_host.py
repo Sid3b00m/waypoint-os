@@ -304,6 +304,9 @@ class AdminCtl(unittest.TestCase):
                           NOMAD_ADMIN_DRYRUN="1")
         self.a = load("nomad_admin", os.path.join(LIB, "nomad-admin")); self.a.LOG = os.path.join(t, "admin.log")
         self.ran = []
+        import time as _time
+        self.addCleanup(setattr, self.a.subprocess, "run", self.a.subprocess.run)   # a.subprocess is the real module
+        self.addCleanup(setattr, self.a.time, "sleep", _time.sleep)
         self.a.subprocess.run = lambda cmd, **kw: self.ran.append(cmd) or type("R", (), {"returncode": 0})()
         self.a.time.sleep = lambda s: None
 
