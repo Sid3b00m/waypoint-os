@@ -5,7 +5,7 @@ import type { StoredFileInfo } from '../../types/rag.js'
  * Knowledge-base files come back as a list of `{source, state, chunksEmbedded}`
  * objects from `/api/rag/files`. The UI groups them so the user sees the
  * categories that matter to them — ZIMs, uploaded documents, and a single
- * rolled-up entry for Project NOMAD's bundled docs (rather than the 12+
+ * rolled-up entry for Waypoint OS's bundled docs (rather than the 12+
  * individual markdown files those break into).
  *
  * Bucket assignment is purely by path prefix; matching is done on `/` so the
@@ -124,7 +124,7 @@ function collectionHeaderKey(collectionKey: string): string {
  * Group stored-file rows into table rows for the Stored Files panel.
  *
  * - Admin docs (`/app/docs/*`, README) collapse into a single
- *   "Project NOMAD documentation · N files" row.
+ *   "Waypoint OS documentation · N files" row.
  * - Upload-bucket files (personal uploads) are clustered under a collapsible
  *   header row per KB-collection tag -- including an "Uncategorized" header
  *   for files with no tag -- so a user with many uploads doesn't see one flat
@@ -162,7 +162,7 @@ export function groupAndSortKbFiles(
       groups.push({
         bucket,
         source: '__admin_docs_group__',
-        displayName: `Project NOMAD documentation · ${members.length} file${members.length === 1 ? '' : 's'}`,
+        displayName: `Waypoint OS documentation · ${members.length} file${members.length === 1 ? '' : 's'}`,
         count: members.length,
         members: members.map((m) => m.source),
         state: null,

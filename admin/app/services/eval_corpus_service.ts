@@ -47,7 +47,7 @@ export type IngestSummary = {
 
 /**
  * Owns the frozen evaluation corpus: reading it off disk, fingerprinting it,
- * and pushing it through NOMAD's real ingest path into the reserved
+ * and pushing it through Waypoint's real ingest path into the reserved
  * `__nomad_eval__` collection tag.
  *
  * Ingesting through `RagService.embedAndStoreText` rather than writing vectors

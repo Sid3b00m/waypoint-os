@@ -1,0 +1,3 @@
+# Installed into a SEPARATE virtualenv (/opt/piper in the Docker image). The gateway runs the
+# `piper` command as a subprocess and never imports it. piper-tts is GPL-3.0-or-later.
+piper-tts==1.9.0

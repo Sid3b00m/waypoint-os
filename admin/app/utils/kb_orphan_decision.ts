@@ -113,7 +113,7 @@ export function decideOrphans(
  * that were *configured*. Two different failure modes collapse into that one
  * rule:
  *
- * 1. A source root outside the scan entirely — Nomad's own bundled docs
+ * 1. A source root outside the scan entirely — Waypoint's own bundled docs
  *    (README.md + docs/), or any root added in future. Allowlisting rather
  *    than denylisting those by name means a new root doesn't get treated as
  *    orphaned the first time it appears (see #1170's docs-collision near-miss).

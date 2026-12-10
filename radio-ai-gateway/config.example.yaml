@@ -8,7 +8,7 @@ hardware: hardware/baofeng-aioc.yaml  # baofeng-aioc | baofeng-digirig | cm108-g
 station:
   callsign: N0CALL                    # ham: your call sign. business: the call sign on the FCC license
   control_operator: N0CALL            # ham: licensed operator responsible for the station
-  assistant_name: "Nomad radio assistant"
+  assistant_name: "Waypoint radio assistant"
   # company_name: "Acme Logistics"    # business profile
   # greeting: "{company_name} radio assistant on."
 
@@ -54,8 +54,9 @@ stt:
   compute_type: int8
 
 tts:
-  engine: piper
+  engine: piper                       # piper | espeak (piper falls back to espeak-ng if it is missing)
   voice: models/piper/en_US-lessac-medium.onnx
+  # piper_bin: /opt/piper/bin/piper   # Piper runs as a separate program; default: $PIPER_BIN or `piper` on PATH
 
 reply:
   max_words: 60

@@ -1,7 +1,14 @@
-"""Speech-to-text (faster-whisper) and text-to-speech (Piper, espeak fallback)."""
+"""Speech-to-text (faster-whisper) and text-to-speech (Piper, espeak fallback).
+
+Piper (GPL-3.0+) is never imported here: it runs as a separate program (the `piper` command
+from the piper-tts package, installed in its own virtualenv in the Docker image) and hands back
+a WAV file. espeak-ng is used the same way. This keeps the gateway's own code MIT.
+"""
 from __future__ import annotations
 
+import json
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -51,41 +58,72 @@ class STT:
         return text
 
 
+def find_piper(cfg: dict) -> str | None:
+    """The piper command: tts.piper_bin, $PIPER_BIN, or `piper` on PATH."""
+    for cand in (cfg.get("piper_bin"), os.environ.get("PIPER_BIN")):
+        if cand and Path(cand).exists():
+            return str(cand)
+    return shutil.which("piper")
+
+
+def voice_sample_rate(voice: Path, default: int = 22050) -> int:
+    """Sample rate from the voice's .onnx.json config (Piper writes WAVs at this rate)."""
+    for cfg_path in (Path(str(voice) + ".json"), voice.with_suffix(".json")):
+        try:
+            return int(json.loads(cfg_path.read_text())["audio"]["sample_rate"])
+        except (OSError, KeyError, ValueError, TypeError):
+            continue
+    return default
+
+
 class TTS:
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.engine = cfg["engine"]
         self.voice = None
         if self.engine == "piper":
-            from piper import PiperVoice
             path = Path(cfg["voice"])
+            piper = find_piper(cfg)
+            problem = None
             if not path.exists():
-                raise FileNotFoundError(f"Piper voice not found: {path} (see README: download a voice)")
-            self.voice = PiperVoice.load(str(path))
-            self.rate = self.voice.config.sample_rate
-            try:
-                from piper import SynthesisConfig
-                self.syn = SynthesisConfig(length_scale=float(cfg.get("length_scale", 1.0)))
-            except ImportError:
-                self.syn = None
-        elif self.engine == "espeak":
+                problem = f"Piper voice not found: {path} (see README: download a voice)"
+            elif not piper:
+                problem = "piper command not found (install piper-tts, or set tts.piper_bin / PIPER_BIN)"
+            if problem:
+                espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+                if not espeak or cfg.get("fallback") == "none":
+                    if not path.exists():
+                        raise FileNotFoundError(problem)
+                    raise RuntimeError(problem)
+                log.warning("%s; falling back to espeak-ng", problem)
+                self.engine = "espeak"
+            else:
+                self.bin = piper
+                self.voice = str(path)
+                self.rate = voice_sample_rate(path)
+                self.length_scale = float(cfg.get("length_scale", 1.0))
+        if self.engine == "espeak":
             self.bin = shutil.which("espeak-ng") or shutil.which("espeak")
             if not self.bin:
                 raise RuntimeError("espeak-ng not installed")
             self.rate = 22050
-        else:
+        elif self.engine != "piper":
             raise ValueError(f"unknown tts.engine {self.engine}")
+
+    def _piper(self, text: str, wav: str) -> None:
+        # One utterance per call: newlines would make piper split it, so flatten them.
+        line = " ".join(text.split())
+        subprocess.run([self.bin, "-m", self.voice, "-f", wav, "--length-scale", str(self.length_scale)],
+                       input=line + "\n", text=True, check=True, capture_output=True,
+                       timeout=float(self.cfg.get("timeout_s", 120)))
 
     def synth(self, text: str, out_rate: int) -> np.ndarray:
         if not text.strip():
             return np.zeros(0, dtype=np.float32)
-        if self.engine == "piper":
-            parts = []
-            for chunk in self.voice.synthesize(text, syn_config=self.syn):
-                parts.append(chunk.audio_float_array.astype(np.float32))
-            x = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
-            return resample(x, self.rate, out_rate)
         with tempfile.NamedTemporaryFile(suffix=".wav") as f:
-            subprocess.run([self.bin, "-w", f.name, "-s", "160", text], check=True, capture_output=True)
+            if self.engine == "piper":
+                self._piper(text, f.name)
+            else:
+                subprocess.run([self.bin, "-w", f.name, "-s", "160", text], check=True, capture_output=True)
             x, r = read_wav(f.name)
         return resample(x, r, out_rate)

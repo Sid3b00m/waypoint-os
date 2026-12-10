@@ -88,7 +88,7 @@ const StyledSidebar: React.FC<StyledSidebarProps> = ({ title, items }) => {
         </nav>
         <div className="mb-4 flex flex-col items-center gap-1 text-sm text-text-secondary text-center">
           <p>Waypoint OS Command Center v{appVersion}</p>
-          <a href="/settings/about" className="text-xs hover:underline">Based on Project N.O.M.A.D.&trade; by Crosstalk Solutions</a>
+          <a href="/settings/about" className="text-xs hover:underline">About &amp; open-source notices</a>
           <button
             onClick={() => setDebugModalOpen(true)}
             className="text-gray-500 hover:text-desert-green inline-flex items-center gap-1 cursor-pointer"

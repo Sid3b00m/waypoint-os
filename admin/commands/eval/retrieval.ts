@@ -3,7 +3,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 import type { RetrievalAggregate } from '../../app/utils/eval/retrieval_metrics.js'
 
 /**
- * Score NOMAD's retrieval against the frozen golden set.
+ * Score Waypoint's retrieval against the frozen golden set.
  *
  * No chat model is involved, so this is deterministic and hardware-independent:
  * a movement in these numbers is a code change, not a slow machine or an unlucky

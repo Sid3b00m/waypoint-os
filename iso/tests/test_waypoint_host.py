@@ -119,6 +119,124 @@ class RadioCtl(unittest.TestCase):
         unit = open(os.path.join(LIB, "..", "systemd", "system", "nomad-radio-ctl.path")).read()
         self.assertNotIn("MakeDirectory=yes", unit)
 
+class BooksGuest(unittest.TestCase):
+    """nomad-content books-guest: anonymous view+download, no public sign-up (Calibre-Web app.db)."""
+    def test_sets_guest_library_once(self):
+        import sqlite3
+        c = load("nomad_content", os.path.join(LIB, "nomad-content"))
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, "calibreweb", "config"))
+            db = os.path.join(t, "calibreweb", "config", "app.db")
+            con = sqlite3.connect(db)
+            con.execute("create table settings (id integer primary key, config_anonbrowse smallint, config_public_reg smallint)")
+            con.execute("insert into settings values (1, 0, 1)")
+            con.execute("create table user (id integer primary key, name text, role smallint)")
+            con.execute("insert into user values (1, 'admin', 1), (2, 'Guest', 32)")
+            con.commit(); con.close()
+            calls = []
+            c.STORAGE = t; c.log = lambda m: None
+            c.sh = lambda *a, **k: calls.append(a)
+            self.assertTrue(c.books_guest())
+            con = sqlite3.connect(db)
+            self.assertEqual(con.execute("select config_anonbrowse, config_public_reg from settings").fetchone(), (1, 0))
+            self.assertEqual(con.execute("select role from user where name='Guest'").fetchone()[0], 32 | 2 | 256)
+            self.assertEqual(con.execute("select role from user where name='admin'").fetchone()[0], 1)
+            con.close()
+            self.assertEqual(calls, [("docker", "stop", "nomad_calibreweb"), ("docker", "start", "nomad_calibreweb")])
+            calls.clear()
+            self.assertTrue(c.books_guest())   # already set: no restart
+            self.assertEqual(calls, [])
+
+class ComposeMounts(unittest.TestCase):
+    """The admin login gate and the hotspot page read /etc/nomad/dashboard inside the Command Center."""
+    ROOT = os.path.join(HERE, "..", "..")
+
+    def test_template_mounts_dashboard_dir_read_only(self):
+        import subprocess
+        out = subprocess.run([sys.executable, os.path.join(self.ROOT, "iso/scripts/render-compose-template.py"),
+                              os.path.join(self.ROOT, "install/management_compose.yaml"),
+                              os.path.join(self.ROOT, "iso/config/images.list")],
+                             check=True, capture_output=True, text=True).stdout
+        self.assertIn("- /etc/nomad/dashboard:/host/nomad-dashboard:ro", out)
+        self.assertIn("- /var/lib/nomad/update:/host-update", out)
+        self.assertIn("- /var/backups/waypoint-update:/backups", out)
+
+    def test_nomad_stack_adds_mount_to_existing_compose_once(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as t:
+            c = os.path.join(t, "compose.yml")
+            with open(c, "w") as f:
+                f.write("services:\n  admin:\n    volumes:\n"
+                        "      - /opt/project-nomad/collections:/host/collections:ro  # x\n"
+                        "      - /etc/radio-ai-gateway:/host/radio-etc\n")
+            fn = subprocess.run(["sed", "-n", "/^ensure_mount(){/,/^}/p", os.path.join(LIB, "nomad-stack")],
+                                check=True, capture_output=True, text=True).stdout
+            script = (f'COMPOSE={c}; nlog(){{ :; }}\n{fn}\n' +
+                      'for i in 1 2; do ensure_mount "/opt/project-nomad/collections:/host/collections" '
+                      '"/etc/nomad/dashboard:/host/nomad-dashboard:ro" "/host/nomad-dashboard"; done\n')
+            subprocess.run(["bash", "-c", script], check=True)
+            text = open(c).read()
+            self.assertEqual(text.count("/host/nomad-dashboard"), 1)
+            self.assertIn("      - /etc/nomad/dashboard:/host/nomad-dashboard:ro\n      - /etc/radio-ai-gateway", text)
+            self.assertTrue(os.path.exists(c + ".pre-mounts"))
+
+class UpdateHost(unittest.TestCase):
+    """nomad-update-host installs release host files staged by the updater sidecar, with backups."""
+    def run_helper(self, t):
+        import subprocess
+        env = dict(os.environ, NOMAD_UPDATE_DIR=os.path.join(t, "u"), NOMAD_UPDATE_ROOT=os.path.join(t, "root"),
+                   NOMAD_UPDATE_BACKUPS=os.path.join(t, "bk"))
+        return subprocess.run(["bash", os.path.join(LIB, "nomad-update-host")], env=env, capture_output=True, text=True)
+
+    def put(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def test_installs_staged_files_with_backup(self):
+        with tempfile.TemporaryDirectory() as t:
+            st, root = os.path.join(t, "u", "staged"), os.path.join(t, "root")
+            self.put(os.path.join(st, "root/usr/lib/nomad/nomad-stack"), "new stack\n")
+            self.put(os.path.join(st, "root/usr/lib/systemd/system/nomad-new.service"), "[Unit]\n")
+            self.put(os.path.join(st, "root/etc/passwd"), "evil\n")
+            self.put(os.path.join(st, "nomad.conf.defaults"), "NOMAD_PORT=9999\nNOMAD_NEW_KEY=1\n")
+            self.put(os.path.join(st, "request.json"), json.dumps({"tag": "v0.2.0", "timestamp": "20261210-010203"}))
+            self.put(os.path.join(root, "usr/lib/nomad/nomad-stack"), "old stack\n")
+            self.put(os.path.join(root, "etc/nomad/nomad.conf"), "NOMAD_PORT=8080\n")
+            self.put(os.path.join(t, "u", "apply-request"), "")
+            r = self.run_helper(t)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(os.path.join(root, "usr/lib/nomad/nomad-stack")).read(), "new stack\n")
+            self.assertTrue(os.path.exists(os.path.join(root, "usr/lib/systemd/system/nomad-new.service")))
+            self.assertFalse(os.path.exists(os.path.join(root, "etc/passwd")), "only appliance paths")
+            bk = os.path.join(t, "bk", "20261210-010203")
+            self.assertEqual(open(os.path.join(bk, "files/usr/lib/nomad/nomad-stack")).read(), "old stack\n")
+            conf = open(os.path.join(root, "etc/nomad/nomad.conf")).read()
+            self.assertIn("NOMAD_PORT=8080", conf); self.assertNotIn("NOMAD_PORT=9999", conf)
+            self.assertIn("NOMAD_NEW_KEY=1", conf)
+            state = json.load(open(os.path.join(t, "u", "host-state.json")))
+            self.assertEqual((state["tag"], state["state"]), ("v0.2.0", "done"))
+            self.assertFalse(os.path.exists(st)); self.assertFalse(os.path.exists(os.path.join(t, "u", "apply-request")))
+
+    def test_no_request_does_nothing_and_bad_request_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            st = os.path.join(t, "u", "staged")
+            self.put(os.path.join(st, "root/usr/lib/nomad/x"), "x")
+            self.put(os.path.join(st, "request.json"), json.dumps({"tag": "main; reboot", "timestamp": "20261210-010203"}))
+            self.assertEqual(self.run_helper(t).returncode, 0)
+            self.assertFalse(os.path.exists(os.path.join(t, "u", "host-state.json")))
+            self.put(os.path.join(t, "u", "apply-request"), "")
+            self.assertEqual(self.run_helper(t).returncode, 0)
+            self.assertEqual(json.load(open(os.path.join(t, "u", "host-state.json")))["state"], "failed")
+            self.assertFalse(os.path.exists(os.path.join(t, "root", "usr/lib/nomad/x")))
+
+    def test_path_unit_watches_request_file_and_is_enabled(self):
+        unit = open(os.path.join(HERE, "..", "overlay/usr/lib/systemd/system/nomad-update-host.path")).read()
+        self.assertIn("PathExists=/var/lib/nomad/update/apply-request", unit)
+        self.assertNotIn("MakeDirectory", unit)
+        for f in ("../scripts/chroot-configure.sh", "../overlay/usr/lib/nomad/nomad-target-finalize"):
+            self.assertIn("nomad-update-host.path", open(os.path.join(HERE, f)).read())
+
 class StatusPage(unittest.TestCase):
     def test_books_password_never_on_8099(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
@@ -132,6 +250,7 @@ class StatusPage(unittest.TestCase):
         html = s.page(st)
         self.assertNotIn("Sup3rS3cret-xyz", html); self.assertNotIn("Sup3rS3cret-xyz", json.dumps(st))
         self.assertIn("/library", html); self.assertIn("Waypoint OS", html)
+        self.assertIn("guest", html); self.assertNotIn("password", html.lower())
         os.unlink(f.name)
 
 if __name__ == "__main__":

@@ -160,7 +160,7 @@ export type UpdateBuilderTagResponse = {
   error: string
 }
 
-// NOMAD Score v2 raw channels captured from a full benchmark run (all present
+// Waypoint Score v2 raw channels captured from a full benchmark run (all present
 // and > 0). cpu_events_multi is measured at cpu_benchmark_threads; memory at
 // memory_threads; disk figures are O_DIRECT MB/s. total_events/total_time are the
 // W6 consistency companions from the multi-thread CPU pass.
@@ -216,7 +216,7 @@ export type RepositorySubmission = Pick<
   builder_tag: string | null // null = anonymous submission
 }
 
-// NOMAD Score v2 submission payload. Mirrors the leaderboard's submitValidatorV2
+// Waypoint Score v2 submission payload. Mirrors the leaderboard's submitValidatorV2
 // exactly: raw channels in (server recomputes the score), required test params +
 // W6 companions + provenance, optional environment metadata. ai_time_to_first_token
 // is in SECONDS here (the server treats it as seconds); the client stores TTFT in

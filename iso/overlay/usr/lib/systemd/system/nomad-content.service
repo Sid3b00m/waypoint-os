@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad first-boot content (Wikipedia, Books, survival library, AI model) - online or NOMAD-DATA USB
+Description=Waypoint first-boot content (Wikipedia, Books, survival library, AI model) - online or NOMAD-DATA USB
 After=nomad-stack.service network-online.target
 Wants=network-online.target
 Requires=nomad-stack.service

@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: check-auth
         id: check-auth
-        run: echo "is_authorized=${{ contains(secrets.DEPLOYMENT_AUTHORIZED_USERS, github.triggering_actor) }}" >> $GITHUB_OUTPUT
+        run: echo "is_authorized=${{ github.triggering_actor == github.repository_owner }}" >> $GITHUB_OUTPUT
   release:
     name: Release
     needs: check_authorization
@@ -83,11 +83,3 @@ jobs:
           gh release edit "v${{ steps.semver.outputs.new_release_version }}" \
             --notes-file admin/docs/release-notes.md.section
 
-      # Future: Send release notes email
-      # - name: Send release notes email
-      #   if: steps.semver.outputs.new_release_published == 'true' && steps.finalize-notes.outputs.has_notes == 'true'
-      #   run: |
-      #     curl -X POST "https://api.projectnomad.us/api/v1/newsletter/release" \
-      #       -H "Authorization: Bearer ${{ secrets.NOMAD_API_KEY }}" \
-      #       -H "Content-Type: application/json" \
-      #       -d "{\"version\": \"${{ steps.semver.outputs.new_release_version }}\", \"body\": $(cat admin/docs/release-notes.md.section | jq -Rs .)}"

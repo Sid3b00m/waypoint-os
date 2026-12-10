@@ -47,3 +47,15 @@ export function parseMajorVersion(tag: string): number {
   const major = parseInt(normalized.split('.')[0], 10)
   return isNaN(major) ? 0 : major
 }
+
+/**
+ * Whether `latest` (from GitHub) should be offered as an update over the running `current`.
+ * Dev builds never offer updates. Pre-release targets only count with Early Access. A test
+ * build such as "0.1.0-test4" is older than "0.1.0" and than anything newer.
+ */
+export function isUpdateAvailable(current: string, latest: string, includePreReleases = false): boolean {
+  const cur = (current || '').trim()
+  const lat = (latest || '').trim()
+  if (!lat || !cur || cur === 'dev' || cur === '0.0.0') return false
+  return isNewerVersion(lat, cur, includePreReleases)
+}

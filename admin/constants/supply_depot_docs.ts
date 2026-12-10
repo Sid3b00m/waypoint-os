@@ -19,7 +19,6 @@ export const SUPPLY_DEPOT_DOC_ANCHORS: Record<string, string> = {
   [SERVICE_NAMES.MESHTASTIC_WEB]: 'meshtastic-web',
   [SERVICE_NAMES.KOLIBRI]: 'kolibri',
   [SERVICE_NAMES.KOLIBRI_GEN2]: 'kolibri',
-  [SERVICE_NAMES.MESHCORE_WEB]: 'meshcore-web',
   [SERVICE_NAMES.TRANSLATE]: 'offline-translation',
 }
 

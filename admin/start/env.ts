@@ -58,22 +58,8 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
-  | Variables for configuring Project Nomad's external API URL
+  | Optional curated-models API URL (unset on Waypoint OS: built-in list)
   |----------------------------------------------------------
   */
   NOMAD_API_URL: Env.schema.string.optional(),
-
-  /*
-  |----------------------------------------------------------
-  | Creator Packs (gated content downloads)
-  |----------------------------------------------------------
-  | CREATOR_PACKS_APP_KEY is the shared bearer key the entitlement Worker
-  | requires; official release builds inject it at build time (it is NOT
-  | committed to source). When unset, pack installs fail with a clear
-  | "not configured" error and the rest of the app is unaffected.
-  | CREATOR_PACKS_WORKER_BASE overrides the default Worker origin (e.g. to
-  | point at a branded packs.projectnomad.us domain later).
-  */
-  CREATOR_PACKS_APP_KEY: Env.schema.string.optional(),
-  CREATOR_PACKS_WORKER_BASE: Env.schema.string.optional(),
 })

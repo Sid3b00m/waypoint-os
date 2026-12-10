@@ -1,0 +1,72 @@
+#!/bin/bash
+# Install the host files of a Waypoint OS release that the updater sidecar staged in
+# /var/lib/nomad/update/staged (from the release's GitHub source). Run by nomad-update-host.path
+# when the sidecar creates /var/lib/nomad/update/apply-request.
+#  - only appliance-owned paths (usr/lib/nomad, usr/lib/systemd/system, usr/lib/tmpfiles.d,
+#    etc/NetworkManager, etc/modprobe.d); never user config such as /etc/nomad/nomad.conf values
+#    (new keys are appended, existing values untouched)
+#  - every replaced file is backed up first to /var/backups/waypoint-update/<time>/files
+#  - state for the sidecar and the Command Center: /var/lib/nomad/update/host-state.json
+# Wrapped in main() so bash has read the whole script before it may replace this very file.
+main() {
+  set -euo pipefail
+  local U=${NOMAD_UPDATE_DIR:-/var/lib/nomad/update} ROOT=${NOMAD_UPDATE_ROOT:-} BKROOT=${NOMAD_UPDATE_BACKUPS:-/var/backups/waypoint-update}
+  local REQ=$U/apply-request ST=$U/staged OUT=$U/host-state.json
+  [[ -e $REQ ]] || exit 0
+  rm -f "$REQ"
+
+  state(){ # <state> <message>
+    python3 - "$OUT" "$tag" "$1" "$2" <<'PY'
+import json, sys, time, os
+out, tag, st, msg = sys.argv[1:5]
+tmp = out + ".tmp"
+with open(tmp, "w") as f:
+    json.dump({"tag": tag, "state": st, "message": msg, "time": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, f)
+os.replace(tmp, out)
+PY
+  }
+  local tag="" ts=""
+  if [[ -f $ST/request.json ]]; then
+    tag=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("tag",""))' "$ST/request.json" 2>/dev/null || true)
+    ts=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("timestamp",""))' "$ST/request.json" 2>/dev/null || true)
+  fi
+  if ! [[ $tag =~ ^v?[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z][0-9A-Za-z.-]{0,40})?$ && $ts =~ ^[0-9]{8}-[0-9]{6}$ && -d $ST/root ]]; then
+    state failed "no valid staged release"; exit 0
+  fi
+  local BK=$BKROOT/$ts
+  mkdir -p "$BK/files"; chmod 700 "$BKROOT" 2>/dev/null || true
+  state running "installing system files of $tag"
+
+  local changed=0 skipped=0 f rel dst
+  while IFS= read -r -d '' f; do
+    rel=${f#"$ST/root/"}
+    case $rel in
+      usr/lib/nomad/*|usr/lib/systemd/system/*|usr/lib/tmpfiles.d/*|etc/NetworkManager/*|etc/modprobe.d/*) ;;
+      *) skipped=$((skipped+1)); continue ;;
+    esac
+    [[ $rel == *..* ]] && { skipped=$((skipped+1)); continue; }
+    dst=$ROOT/$rel
+    if [[ -e $dst ]] && cmp -s "$f" "$dst"; then continue; fi
+    if [[ -e $dst ]]; then mkdir -p "$BK/files/$(dirname "$rel")"; cp -a "$dst" "$BK/files/$rel"; fi
+    install -D -m "$(stat -c %a "$f")" -o root -g root "$f" "$dst" 2>/dev/null || install -D -m "$(stat -c %a "$f")" "$f" "$dst"
+    changed=$((changed+1))
+  done < <(find "$ST/root" -type f -print0)
+
+  local conf=$ROOT/etc/nomad/nomad.conf line added=0
+  if [[ -f $ST/nomad.conf.defaults && -f $conf ]]; then
+    cp -a "$conf" "$BK/nomad.conf"
+    while IFS= read -r line; do
+      [[ $line =~ ^([A-Z_][A-Z0-9_]*)= ]] || continue
+      grep -q "^${BASH_REMATCH[1]}=" "$conf" || { echo "$line" >> "$conf"; added=$((added+1)); }
+    done < "$ST/nomad.conf.defaults"
+  fi
+
+  if [[ -z $ROOT ]]; then
+    systemctl daemon-reload || true
+    systemd-tmpfiles --create >/dev/null 2>&1 || true
+  fi
+  echo "[$(date '+%F %T')] update $tag: $changed host file(s) updated, $added nomad.conf key(s) added, backup $BK" >> "$ROOT/var/log/nomad/update.log" 2>/dev/null || true
+  rm -rf "$ST"
+  state "done" "$changed file(s) updated, $added new setting(s); backup in $BK"
+}
+main "$@"; exit

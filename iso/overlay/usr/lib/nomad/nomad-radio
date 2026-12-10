@@ -2,7 +2,7 @@
 """Waypoint OS radio AI gateway host controller.
 
 The gateway runs as a Docker container (nomad_radio_gateway, image localhost/waypoint-radio-ai-gateway)
-like the other Nomad apps, started and stopped by radio-ai-gateway.service.
+like the other Waypoint apps, started and stopped by radio-ai-gateway.service.
 
 The Command Center (a container) never gets host root. It can only:
   * write /etc/radio-ai-gateway/config.yaml (+ waypoint-radio.json, the form state), and

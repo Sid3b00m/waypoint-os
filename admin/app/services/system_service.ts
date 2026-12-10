@@ -7,8 +7,8 @@ import logger from '@adonisjs/core/services/logger'
 import si from 'systeminformation'
 import {
   GpuHealthStatus,
-  NomadDiskInfo,
-  NomadDiskInfoRaw,
+  WaypointDiskInfo,
+  WaypointDiskInfoRaw,
   SystemInformationResponse,
 } from '../../types/system.js'
 import { SERVICE_NAMES } from '../../constants/service_names.js'
@@ -20,7 +20,13 @@ import axios from 'axios'
 import env from '#start/env'
 import KVStore from '#models/kv_store'
 import { KV_STORE_SCHEMA, KVStoreKey } from '../../types/kv_store.js'
-import { isNewerVersion } from '../utils/version.js'
+import { isUpdateAvailable } from '../utils/version.js'
+import {
+  GithubReleaseService,
+  classifyGithubError,
+  type WaypointReleaseSource,
+} from '#services/github_release_service'
+import type { CheckLatestVersionResult } from '../../types/system.js'
 import {
   classifyGpuVendor,
   findUnacceleratedGpuVendor,
@@ -38,6 +44,7 @@ import { invalidateAssistantNameCache } from '../../config/inertia.js'
 import { invalidateMinRelevanceCache } from '../utils/rag_relevance.js'
 import { invalidateResponseStyleCache } from '../utils/response_style.js'
 import { KiwixLibraryService } from '#services/kiwix_library_service'
+import { WAYPOINT_GITHUB_REPO, WAYPOINT_GITHUB_URL } from '../../constants/misc.js'
 
 @inject()
 export class SystemService {
@@ -53,14 +60,12 @@ export class SystemService {
 
   async getInternetStatus(): Promise<boolean> {
     // Primary endpoint stays Cloudflare's privacy-respecting utility endpoint.
-    // The fallbacks are hosts the application already contacts elsewhere
-    // (GitHub API for update checks, the Project NOMAD API for release-note
-    // subscriptions), so no new third-party services are introduced. They exist
-    // to avoid false "offline" reports on networks that block 1.1.1.1.
+    // The fallback is a host the application already contacts for update checks
+    // (GitHub API), so no new third-party services are introduced. It exists to
+    // avoid false "offline" reports on networks that block 1.1.1.1.
     const DEFAULT_TEST_URLS = [
       'https://1.1.1.1/cdn-cgi/trace',
       'https://api.github.com',
-      'https://api.projectnomad.us',
     ]
     const MAX_ATTEMPTS = 3
 
@@ -399,8 +404,8 @@ export class SystemService {
         si.graphics(),
       ])
 
-      let diskInfo: NomadDiskInfoRaw | undefined
-      let disk: NomadDiskInfo[] = []
+      let diskInfo: WaypointDiskInfoRaw | undefined
+      let disk: WaypointDiskInfo[] = []
 
       try {
         const diskInfoRawString = await getFile(
@@ -412,7 +417,7 @@ export class SystemService {
           diskInfoRawString
             ? JSON.parse(diskInfoRawString.toString())
             : { diskLayout: { blockdevices: [] }, fsSize: [] }
-        ) as NomadDiskInfoRaw
+        ) as WaypointDiskInfoRaw
 
         disk = this.calculateDiskUsage(diskInfo)
       } catch (error) {
@@ -644,7 +649,7 @@ export class SystemService {
         } else {
           // si.graphics() returned usable controllers and no GPU runtime is expected
           // (host install, not Docker). A controller here says a GPU exists, not
-          // that anything can use it: NOMAD only has CUDA and ROCm paths, so an
+          // that anything can use it: Waypoint only has CUDA and ROCm paths, so an
           // Intel-only box (Core Ultra iGPU, for example) can never accelerate
           // Ollama. Reporting 'ok' from the bare presence of a controller is what
           // let such a box show a healthy GPU while inference ran CPU-only (#1325).
@@ -657,7 +662,7 @@ export class SystemService {
             gpuHealth.gpuVendor = unacceleratedVendor
             gpuHealth.ollamaGpuAccessible = false
             logger.warn(
-              `GPU present (${unacceleratedVendor}) but NOMAD has no acceleration path for it; the AI Assistant will run on CPU`
+              `GPU present (${unacceleratedVendor}) but Waypoint has no acceleration path for it; the AI Assistant will run on CPU`
             )
           } else {
             gpuHealth.status = 'ok'
@@ -685,102 +690,74 @@ export class SystemService {
     }
   }
 
-  async checkLatestVersion(force?: boolean): Promise<{
-    success: boolean
-    updateAvailable: boolean
-    currentVersion: string
-    latestVersion: string
-    message?: string
-  }> {
-    try {
-      const currentVersion = SystemService.getAppVersion()
-      const cachedUpdateAvailable = await KVStore.getValue('system.updateAvailable')
-      const cachedLatestVersion = await KVStore.getValue('system.latestVersion')
+  /**
+   * Is a newer Waypoint OS version published on GitHub (Sid3b00m/waypoint-os)?
+   *
+   * Without `force` this returns the values cached in the KV store (refreshed by CheckUpdateJob
+   * every 12 hours and by "Check again"). With `force` it asks GitHub: newest release first,
+   * newest version tag if there are no releases. A failed check (offline, GitHub rate limit)
+   * keeps the last good cached answer and reports why it failed.
+   */
+  async checkLatestVersion(force?: boolean): Promise<CheckLatestVersionResult> {
+    const currentVersion = SystemService.getAppVersion()
+    const cached = async (): Promise<CheckLatestVersionResult> => ({
+      success: true,
+      updateAvailable: ((await KVStore.getValue('system.updateAvailable')) as boolean | null) ?? false,
+      currentVersion,
+      latestVersion: ((await KVStore.getValue('system.latestVersion')) as string | null) || '',
+      latestTag: ((await KVStore.getValue('system.latestTag')) as string | null) || null,
+      source: ((await KVStore.getValue('system.latestSource')) as WaypointReleaseSource | null) || null,
+      releaseUrl: ((await KVStore.getValue('system.latestUrl')) as string | null) || null,
+      repository: WAYPOINT_GITHUB_URL,
+    })
 
-      // Use cached values if not forcing a fresh check.
-      // the CheckUpdateJob will update these values every 12 hours
-      if (!force) {
+    if (!force) return cached()
+
+    const earlyAccess = ((await KVStore.getValue('system.earlyAccess')) as boolean | null) ?? false
+    try {
+      const latest = await new GithubReleaseService().getLatest(earlyAccess)
+      if (!latest) {
+        await KVStore.setValue('system.updateAvailable', false)
+        await KVStore.setValue('system.latestVersion', '')
+        await KVStore.clearValue('system.latestTag')
+        await KVStore.clearValue('system.latestSource')
+        await KVStore.clearValue('system.latestUrl')
         return {
           success: true,
-          updateAvailable: cachedUpdateAvailable ?? false,
+          updateAvailable: false,
           currentVersion,
-          latestVersion: cachedLatestVersion || '',
+          latestVersion: '',
+          latestTag: null,
+          source: null,
+          releaseUrl: null,
+          repository: WAYPOINT_GITHUB_URL,
+          message: `No releases or version tags are published on GitHub (${WAYPOINT_GITHUB_REPO}) yet.`,
         }
       }
 
-      const earlyAccess = (await KVStore.getValue('system.earlyAccess')) ?? false
-
-      let latestVersion: string
-      if (earlyAccess) {
-        const response = await axios.get(
-          'https://api.github.com/repos/Crosstalk-Solutions/project-nomad/releases',
-          { headers: { Accept: 'application/vnd.github+json' }, timeout: 5000 }
-        )
-        if (!response?.data?.length) throw new Error('No releases found')
-        latestVersion = response.data[0].tag_name.replace(/^v/, '').trim()
-      } else {
-        const response = await axios.get(
-          'https://api.github.com/repos/Crosstalk-Solutions/project-nomad/releases/latest',
-          { headers: { Accept: 'application/vnd.github+json' }, timeout: 5000 }
-        )
-        if (!response?.data?.tag_name) throw new Error('Invalid response from GitHub API')
-        latestVersion = response.data.tag_name.replace(/^v/, '').trim()
-      }
-
-      logger.info(`Current version: ${currentVersion}, Latest version: ${latestVersion}`)
-
-      const updateAvailable =
-        process.env.NODE_ENV === 'development'
-          ? false
-          : isNewerVersion(latestVersion, currentVersion.trim(), earlyAccess)
-
-      // Cache the results in KVStore for frontend checks
+      const updateAvailable = isUpdateAvailable(currentVersion, latest.version, earlyAccess)
+      logger.info(
+        `[SystemService] Current ${currentVersion}, latest on GitHub ${latest.tag} (${latest.source}); update: ${updateAvailable}`
+      )
       await KVStore.setValue('system.updateAvailable', updateAvailable)
-      await KVStore.setValue('system.latestVersion', latestVersion)
-
+      await KVStore.setValue('system.latestVersion', latest.version)
+      await KVStore.setValue('system.latestTag', latest.tag)
+      await KVStore.setValue('system.latestSource', latest.source)
+      await KVStore.setValue('system.latestUrl', latest.url)
       return {
         success: true,
         updateAvailable,
         currentVersion,
-        latestVersion,
+        latestVersion: latest.version,
+        latestTag: latest.tag,
+        source: latest.source,
+        releaseUrl: latest.url,
+        repository: WAYPOINT_GITHUB_URL,
       }
     } catch (error) {
-      logger.error('Error checking latest version:', error)
-      return {
-        success: false,
-        updateAvailable: false,
-        currentVersion: '',
-        latestVersion: '',
-        message: `Failed to check latest version: ${error instanceof Error ? error.message : error}`,
-      }
-    }
-  }
-
-  async subscribeToReleaseNotes(email: string): Promise<{ success: boolean; message: string }> {
-    try {
-      const response = await axios.post(
-        'https://api.projectnomad.us/api/v1/lists/release-notes/subscribe',
-        { email },
-        { timeout: 5000 }
-      )
-
-      if (response.status === 200) {
-        return {
-          success: true,
-          message: 'Successfully subscribed to release notes',
-        }
-      }
-
-      return {
-        success: false,
-        message: `Failed to subscribe: ${response.statusText}`,
-      }
-    } catch (error) {
-      logger.error('Error subscribing to release notes:', error)
-      return {
-        success: false,
-        message: `Failed to subscribe: ${error instanceof Error ? error.message : error}`,
-      }
+      const err = classifyGithubError(error)
+      logger.warn(`[SystemService] Update check failed (${err.kind}): ${err.message}`)
+      return { ...(await cached()), success: false, message: err.message }
     }
   }
 
@@ -818,7 +795,7 @@ export class SystemService {
     const isEnabled = (v: any) => v === true || v === 'true'
 
     const lines: string[] = [
-      'Project NOMAD Debug Info',
+      'Waypoint OS Debug Info',
       '========================',
       `App Version: ${appVersion}`,
       `Environment: ${environment}`,
@@ -1048,7 +1025,7 @@ export class SystemService {
     }
   }
 
-  private calculateDiskUsage(diskInfo: NomadDiskInfoRaw): NomadDiskInfo[] {
+  private calculateDiskUsage(diskInfo: WaypointDiskInfoRaw): WaypointDiskInfo[] {
     const { diskLayout, fsSize } = diskInfo
 
     if (!diskLayout?.blockdevices || !fsSize) {
@@ -1057,7 +1034,7 @@ export class SystemService {
 
     // Deduplicate: same device path mounted in multiple places (Docker bind-mounts)
     // Keep the entry with the largest size — that's the real partition
-    const deduped = new Map<string, NomadDiskInfoRaw['fsSize'][0]>()
+    const deduped = new Map<string, WaypointDiskInfoRaw['fsSize'][0]>()
     for (const entry of fsSize) {
       const existing = deduped.get(entry.fs)
       if (!existing || entry.size > existing.size) {

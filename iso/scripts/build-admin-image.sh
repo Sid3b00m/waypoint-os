@@ -7,7 +7,7 @@ SRC=$1; OUT=$2; REF=$3
 SNAP=$(mktemp -d)
 rsync -a --exclude iso --exclude node_modules --exclude .git --exclude content-packs --exclude radio-ai-gateway "$SRC/" "$SNAP/"
 VCS=$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo unknown)
-DIRTY=$(git -C "$SRC" status --porcelain -- admin collections 2>/dev/null | wc -l)
+DIRTY=$(git -C "$SRC" status --porcelain -- admin collections zim-helper 2>/dev/null | wc -l)
 docker build --pull -t "$REF" --build-arg VERSION="${REF##*:}" --build-arg VCS_REF="$VCS${DIRTY:+-dirty$DIRTY}" \
    --build-arg BUILD_DATE="$(date -u +%FT%TZ)" -f "$SNAP/Dockerfile" "$SNAP"
 docker save -o "$OUT.tmp" "$REF" && mv "$OUT.tmp" "$OUT"

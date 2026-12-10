@@ -524,7 +524,7 @@ export class EmbedFileJob {
     for (const job of jobs) {
       const filePath = (job.data as EmbedFileJobParams).filePath
       // Same guard as cleanupFailedJobs: only delete user uploads, never ZIM
-      // library files or Nomad docs that live outside the uploads path.
+      // library files or Waypoint docs that live outside the uploads path.
       if (filePath && filePath.includes(RagService.UPLOADS_STORAGE_PATH)) {
         try {
           await fs.unlink(filePath)

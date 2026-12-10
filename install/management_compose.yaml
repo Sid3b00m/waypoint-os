@@ -1,6 +1,6 @@
-# Project NOMAD management services Docker Compose configuration
+# Waypoint OS management services Docker Compose configuration
 #
-# This compose file defines the admin server, database, and other supporting services required to run Project NOMAD
+# This compose file defines the admin server, database, and other supporting services required to run Waypoint OS
 # You can use this with `docker-compose up -d` to start all the necessary services with a single command after installation.
 #
 # Note: we recommend leaving all of the environment variables as-is except for any "replaceme" values,
@@ -18,7 +18,7 @@ x-logging: &default-logging
 
 services:
   admin:
-    image: ghcr.io/crosstalk-solutions/project-nomad:latest
+    image: ghcr.io/sid3b00m/waypoint-os-admin:latest
     pull_policy: always
     container_name: nomad_admin
     logging: *default-logging
@@ -29,10 +29,10 @@ services:
       - "8080:8080"
     volumes:
       # RELOCATING STORAGE: the host path on the LEFT of the colon below is the single source of
-      # truth for where all NOMAD data lives (ZIMs, AI models, notes, etc.). At runtime the admin
+      # truth for where all Waypoint data lives (ZIMs, AI models, notes, etc.). At runtime the admin
       # inspects this mount and points every child app (Kiwix, Ollama, etc.) at the same host
       # location automatically, so you do NOT edit each service. To move storage:
-      #   1. Stop NOMAD (`docker compose down`) and MOVE the existing data to the new location,
+      #   1. Stop Waypoint (`docker compose down`) and MOVE the existing data to the new location,
       #      keeping the subfolders intact (e.g. <new-path>/zim, <new-path>/models). Pointing at an
       #      empty folder gives an empty Information Library, not your existing content.
       #   2. Change the host path on the left of the colon below to the new location.
@@ -66,14 +66,15 @@ services:
       - DB_PASSWORD=replaceme
       - DB_NAME=nomad
       - DB_SSL=false
-      - REDIS_HOST=redis
-      # If you change the Redis port, make sure to update this accordingly
+      # Valkey (BSD-3-Clause) speaks the Redis protocol, so the REDIS_* variable names stay.
+      - REDIS_HOST=valkey
+      # If you change the Valkey port, make sure to update this accordingly
       - REDIS_PORT=6379
       - DISABLE_COMPRESSION=false # Most reverse proxies (Nginx, Caddy, etc.) will skip compression if the response is already compressed so this is usally a win all around, but if this causes issues with your setup you can set it to "true" to disable gzip in the admin server
     depends_on:
       mysql:
         condition: service_healthy
-      redis:
+      valkey:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
@@ -111,21 +112,22 @@ services:
       interval: 30s
       timeout: 10s
       retries: 10
-  redis:
-    image: redis:7-alpine
-    container_name: nomad_redis
+  valkey:
+    # Valkey: BSD-3-Clause fork of Redis 7.2 (Redis 7.4+ is RSALv2/SSPL). Used for job queues and caching.
+    image: valkey/valkey:9.2-alpine
+    container_name: nomad_valkey
     logging: *default-logging
     restart: unless-stopped
     volumes:
-      - /opt/project-nomad/redis:/data # Persist Redis data on the host. This path can be changed if needed, just make sure it's writable by the container. Host persistence is important for Redis to ensure your data isn't lost when the container is removed or updated.
+      - /opt/project-nomad/valkey:/data # Persist Valkey data on the host. This path can be changed if needed, just make sure it's writable by the container.
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 30s
       timeout: 10s
       retries: 3
   updater:
     # Updater is a lightweight sidecar container that allows the admin container to be updated from within it's own UI
-    image: ghcr.io/crosstalk-solutions/project-nomad-sidecar-updater:latest
+    image: ghcr.io/sid3b00m/waypoint-os-sidecar-updater:latest
     pull_policy: always
     container_name: nomad_updater
     logging: *default-logging
@@ -134,10 +136,11 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock # Allows communication with the Host's Docker daemon
       - /opt/project-nomad:/opt/project-nomad # Writable access required so the updater can set the correct image tag in compose.yml. This needs to be the same location that the compose file is located at on the host for the updater to work correctly
       - nomad-update-shared:/shared # Shared volume for communication with admin container
+      - /var/backups/waypoint-update:/backups # Backups taken before each update (compose.yml, image list)
   disk-collector:
     # Disk Collector is a lightweight privileged container that collects disk usage information from the host system and shares it with the admin container so it can be displayed in the UI. 
     # It requires read-only access to the host filesystem and is designed to be as secure and limited in scope as possible while still providing the necessary functionality.
-    image: ghcr.io/crosstalk-solutions/project-nomad-disk-collector:latest
+    image: ghcr.io/sid3b00m/waypoint-os-disk-collector:latest
     pull_policy: always
     container_name: nomad_disk_collector
     logging: *default-logging

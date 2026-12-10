@@ -1,11 +1,11 @@
 {
-  "name": "project-nomad",
+  "name": "waypoint-os",
   "version": "1.35.2",
-  "description": "Project NOMAD - an offline-first knowledge and education server.",
+  "description": "Waypoint OS - offline survival knowledge and AI server.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "author": "Crosstalk Solutions, LLC",
+  "author": "Ryan Phillips and Waypoint OS contributors",
   "license": "Apache-2.0"
 }

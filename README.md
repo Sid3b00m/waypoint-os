@@ -5,23 +5,22 @@ into an offline knowledge box: Wikipedia, a free survival and homesteading libra
 you can add your own books to, a local AI assistant, maps, SDR receivers and an optional AI-over-radio
 gateway. Install it, plug in a network cable once, and it sets itself up.
 
-> **Credit.** Waypoint OS is built on **[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad)
-> by [Crosstalk Solutions](https://www.projectnomad.us)** (Apache-2.0). The Command Center dashboard,
-> the management stack and most of the app catalog are theirs; upstream history is kept in this repo.
-> This is an unofficial derivative, not affiliated with or endorsed by Crosstalk Solutions.
-> The original README is in [README.upstream.md](README.upstream.md). See [NOTICE](NOTICE).
+> **License and credit.** Waypoint OS is Apache-2.0, copyright Ryan Phillips and Waypoint OS
+> contributors. It is a derivative of an Apache-2.0 upstream project (its history is kept in this
+> repo); the attribution and trademark notices that license requires are in [NOTICE](NOTICE).
+> Third-party licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-## What's added on top of Project N.O.M.A.D.
+## What Waypoint OS adds to the upstream Command Center
 | Area | What | Where |
 |---|---|---|
 | Installable ISO | Hybrid BIOS + UEFI (Secure Boot shim) live ISO, Calamares graphical installer, one-click unattended install, offline apt pool for GPU drivers, preloaded containers | [`iso/`](iso/README.md) |
-| Auto deploy | First-boot systemd units: machine-id, SSH host keys, hostname, random app/database secrets, container stack, content downloads, status page on :8099 (never shows the Books password) | `iso/overlay/usr/lib/nomad/` |
+| Auto deploy | First-boot systemd units: machine-id, SSH host keys, hostname, random app/database secrets, container stack, content downloads, status page on :8099 (never shows the Books admin password, which stays in root-only `/etc/nomad/credentials.env`) | `iso/overlay/usr/lib/nomad/` |
 | GPU auto-detect | PCI-ID tables for NVIDIA Fermi to Blackwell, AMD TeraScale to RDNA4/CDNA4, Intel Gen6 to Xe3 (consumer, workstation, datacenter, 2011-2026); picks driver branch and Ollama backend (CUDA / ROCm / Vulkan / CPU) | `iso/hwdetect/` |
 | SDR auto-detect | udev hotplug + SoapySDR: RTL-SDR, KrakenSDR, HackRF, Airspy/HF+, SDRplay (online driver), LimeSDR, PlutoSDR, USRP B2xx, bladeRF; starts OpenWebRX+ | `iso/hwdetect/data/sdr-usb.tsv` |
 | Free survival library | 245 legally redistributable books (US military/federal public-domain manuals, USDA bulletins, pre-1931 classics from Gutenberg and the Internet Archive incl. homesteading, CC BY-SA Wikibooks). Essentials tier (130 books, ~565 MB) downloads at first boot; `NOMAD_LIBRARY_TIER=full` in `/etc/nomad/library.env` gets all (~2.5 GB). sha256-verified | `content-packs/survival-library/`, `collections/survival-library.json` |
 | Your own books | Books app = Calibre-Web-Automated v4.0.8 with upload and a watched `books-inbox` drop folder; "Add Your Books" page at `/library` in the Command Center (PDF, EPUB, MOBI, AZW3, CBZ, DOCX, TXT...) | `admin/` |
 | Radio AI gateway (optional, off by default) | Speech-to-text -> Ollama -> Piper TTS over a radio, DTMF control (`*11` on, `*10` off, `*0` help, `*2` status, `*3` ID, `*99` kill TX, `*98` re-enable), ham (Part 97) and business-band (Part 90) profiles, presets for Baofeng + AIOC/Digirig, CM108, SignaLink, VOX, Raspberry Pi GPIO, Motorola. Runs as the `nomad_radio_gateway` container; configured and switched on/off from the Command Center | [`radio-ai-gateway/`](radio-ai-gateway/README.md), `iso/overlay/usr/lib/nomad/nomad-radio` |
-| Waypoint Command Center | Waypoint OS branding (logo, favicon, GRUB theme, Calamares). Home-screen tiles: **Survival Library** (counts, collections, Add Your Books), **Hardware** (GPU, driver and whether it is loaded, Ollama backend, model, SDRs), **Radio AI Gateway** (status, profile, preset, enable/disable, DTMF cheat sheet, license notice), **First-boot setup** (progress). **Settings > Radio Gateway** writes `/etc/radio-ai-gateway/config.yaml`; **Settings > About** credits Crosstalk Solutions | `admin/app/services/waypoint_service.ts`, `admin/inertia/components/waypoint/`, `admin/inertia/pages/settings/radio.tsx` |
+| Waypoint Command Center | Waypoint OS branding (logo, favicon, GRUB theme, Calamares). Home-screen tiles: **Survival Library** (counts, collections, Add Your Books), **Hardware** (GPU, driver and whether it is loaded, Ollama backend, model, SDRs), **Radio AI Gateway** (status, profile, preset, enable/disable, DTMF cheat sheet, license notice), **First-boot setup** (progress). **Settings > Radio Gateway** writes `/etc/radio-ai-gateway/config.yaml`; **Settings > About** points to the NOTICE file for the upstream attribution | `admin/app/services/waypoint_service.ts`, `admin/inertia/components/waypoint/`, `admin/inertia/pages/settings/radio.tsx` |
 
 ## Build the ISO
 The ISO is about 2 GB, over GitHub's release-asset limit, so build it yourself
@@ -50,15 +49,17 @@ NVIDIA Quadro RTX 4000 (Turing, 8 GB) passed through; QEMU = software emulation 
 | GPU: Quadro RTX 4000 detected, `nvidia-580-open` installed from the offline pool and loaded (580.178.04), Ollama CUDA build, `llama3.2:3b` | real hardware | **pass**: `ollama ps` shows 100% GPU, ~118-119 tokens/s generation, model in 2.6 GB of VRAM |
 | Survival library essentials (130 books, sha256-verified, imported into Books) | real hardware | **pass**: 130 added, 0 failed, in about 14 minutes |
 | Command Center: Waypoint branding and the four home tiles (Hardware tile shows the real Quadro, driver loaded, CUDA), Radio Gateway settings, Add Your Books, About | QEMU; real hardware | **pass** |
-| Status page :8099 and `/status.json` never contain the Books password (only "set"; the password is behind "Show Books admin login" on `/library`) | QEMU; real hardware | **pass** |
+| Status page :8099 and `/status.json` never contain the Books password (only "set") | QEMU; real hardware | **pass** |
 | Radio gateway: save settings -> `config.yaml`; Enable -> control file -> `nomad-radio-ctl.path` -> service builds the container, downloads speech models, starts it | QEMU | **pass**; with no radio sound card attached the gateway exits and the page says so (expected). Not yet tried with a real radio. |
 | Unit tests: hwdetect (22), host controller/status page (12), Command Center Waypoint + uploads (19), radio-ai-gateway (29 + 1 skipped) | build host | **pass** |
 
-Known limits: the Command Center has no login (same as upstream), so anyone on the LAN who can open it
-can reveal the Books password there. The radio gateway needs internet once (about 1 GB) or a
+Books is a read-only guest library on the network (browse, read, download; no sign-in or sign-up through
+port 8420). Its admin UI is only on the box at 127.0.0.1:8421, with a random password in root-only
+`/etc/nomad/credentials.env`. Known limits: the Command Center has no login (same as upstream). The radio gateway needs internet once (about 1 GB) or a
 `radio-ai-gateway.tar` on a `NOMAD-DATA` USB drive. The Hardware tile showed the driver version as "86"
 on the open NVIDIA module in test4; fixed in this tree (`nomad-gpu-apply` now reads `/sys/module/nvidia/version`).
-Some upstream pages still say Project N.O.M.A.D.
+Internal names (the `nomad` user, `/etc/nomad`, `nomad_*` containers, `nomad-*` units, `NOMAD_*`
+variables, `NOMAD-DATA` drives) are kept from upstream so installed boxes and scripts keep working.
 
 ## Content and licensing rules
 Only content that may legally be redistributed is listed, and the device fetches it from the original
@@ -68,4 +69,6 @@ repository and the ISO. Nothing in this repo contains book files, AI models or Z
 upstream's small test ZIMs in `install/`.
 
 ## License
-Apache License 2.0 ([LICENSE](LICENSE)), same as upstream Project N.O.M.A.D.; `radio-ai-gateway/` is MIT.
+Apache License 2.0 ([LICENSE](LICENSE)) with [NOTICE](NOTICE); `radio-ai-gateway/` is MIT;
+`zim-helper/` is GPL-3.0 (a separate program, see its README). Bundled and fetched third-party
+software keeps its own license: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

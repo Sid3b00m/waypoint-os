@@ -11,9 +11,9 @@ A mismatch is the "Meshtastic Web" class of bug: the catalog publishes host->con
 the app listens on a different internal port, so the published port reaches nothing.
 
 Non-invasive: separate `audit_*` containers, random host ports on 127.0.0.1, temp volumes,
-auto-removed. It never touches NOMAD's service records or real containers.
+auto-removed. It never touches Waypoint's service records or real containers.
 
-Run on a NOMAD host (needs the nomad_mysql container + docker):  python3 audit_catalog_ports.py
+Run on a Waypoint host (needs the nomad_mysql container + docker):  python3 audit_catalog_ports.py
 """
 import json
 import os
@@ -31,9 +31,8 @@ MEMORY_CAP = "2g"      # generous cap; some apps (Stirling) OOM under 1g and fal
 # "CRASHED"/"UNREACHABLE" verdict for them is expected and NOT a catalog port bug. Listed for the
 # reader's benefit only — the script still probes them.
 KNOWN_NEEDS_SETUP = {
-    "nomad_kiwix_server": "needs a ZIM library (managed separately by NOMAD)",
+    "nomad_kiwix_server": "needs a ZIM library (managed separately by Waypoint)",
     "nomad_meshtasticd": "needs a config.yaml with a MAC address",
-    "nomad_meshcore_web": "serves HTTPS on 443 only with the bind-mounted SSL config (absent in a bare probe)",
 }
 
 

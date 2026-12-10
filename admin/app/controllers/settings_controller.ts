@@ -129,6 +129,10 @@ export default class SettingsController {
         updateAvailable: updateInfo.updateAvailable,
         latestVersion: updateInfo.latestVersion,
         currentVersion: updateInfo.currentVersion,
+        latestTag: updateInfo.latestTag ?? null,
+        source: updateInfo.source ?? null,
+        releaseUrl: updateInfo.releaseUrl ?? null,
+        repository: updateInfo.repository ?? null,
       },
     })
   }
@@ -139,10 +143,6 @@ export default class SettingsController {
 
   async zimRemote({ inertia }: HttpContext) {
     return inertia.render('settings/zim/remote-explorer')
-  }
-
-  async creatorPacks({ inertia }: HttpContext) {
-    return inertia.render('settings/creator-packs')
   }
 
   async benchmark({ inertia }: HttpContext) {

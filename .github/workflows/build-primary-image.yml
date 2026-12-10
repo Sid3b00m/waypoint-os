@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: check-auth
         id: check-auth
-        run: echo "is_authorized=${{ contains(secrets.DEPLOYMENT_AUTHORIZED_USERS, github.triggering_actor) }}" >> $GITHUB_OUTPUT      
+        run: echo "is_authorized=${{ github.triggering_actor == github.repository_owner }}" >> $GITHUB_OUTPUT      
   build:
     name: Build Docker image
     needs: check_authorization
@@ -45,11 +45,10 @@ jobs:
         with:
           push: true
           tags: |
-            ghcr.io/crosstalk-solutions/project-nomad:${{ inputs.version }}
-            ghcr.io/crosstalk-solutions/project-nomad:v${{ inputs.version }}
-            ${{ inputs.tag_latest && 'ghcr.io/crosstalk-solutions/project-nomad:latest' || '' }}
+            ghcr.io/sid3b00m/waypoint-os-admin:${{ inputs.version }}
+            ghcr.io/sid3b00m/waypoint-os-admin:v${{ inputs.version }}
+            ${{ inputs.tag_latest && 'ghcr.io/sid3b00m/waypoint-os-admin:latest' || '' }}
           build-args: |
             VERSION=${{ inputs.version }}
             BUILD_DATE=${{ github.event.workflow_run.created_at }}
             VCS_REF=${{ github.sha }}
-            CREATOR_PACKS_APP_KEY=${{ secrets.CREATOR_PACKS_APP_KEY }}

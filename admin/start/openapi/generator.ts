@@ -56,9 +56,9 @@ export function buildOpenApiDocument(force = false): JsonObject {
   cached = {
     openapi: '3.1.0',
     info: {
-      title: 'Nomad Admin API',
+      title: 'Waypoint Admin API',
       description:
-        'HTTP API for the Nomad admin appliance. Generated from the application ' +
+        'HTTP API for the Waypoint admin appliance. Generated from the application ' +
         'routes and VineJS validators — see `/reference` for the interactive UI.',
       version: SystemService.getAppVersion(),
     },

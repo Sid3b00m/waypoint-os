@@ -17,7 +17,6 @@ import {
   preflightCustomValidator,
   preflightValidator,
   serviceLogsValidator,
-  subscribeToReleaseNotesValidator,
   uninstallServiceValidator,
   updateCustomAppValidator,
   updateServiceValidator,
@@ -216,11 +215,6 @@ export default class SystemController {
         return response.send({ success: true, message: 'App auto-update preference updated' })
     }
 
-
-    async subscribeToReleaseNotes({ request }: HttpContext) {
-        const reqData = await request.validateUsing(subscribeToReleaseNotesValidator);
-        return await this.systemService.subscribeToReleaseNotes(reqData.email);
-    }
 
     async getDebugInfo({}: HttpContext) {
         const debugInfo = await this.systemService.getDebugInfo()
@@ -541,7 +535,7 @@ export default class SystemController {
      * the dashboard renders it, `custom_url` carries the destination (getServiceLink
      * already prefers custom_url over a computed link), and `is_link_tile` marks it
      * so the UI never offers Start/Stop/Update/Uninstall for something with no
-     * lifecycle. `is_custom` stays false: that flag means a container NOMAD installs.
+     * lifecycle. `is_custom` stays false: that flag means a container Waypoint installs.
      */
     async createLinkTile({ request, response }: HttpContext) {
         const payload = await request.validateUsing(createLinkTileValidator)
@@ -779,7 +773,7 @@ export default class SystemController {
         service.friendly_name = payload.friendly_name
         service.container_image = payload.image
         service.container_config = JSON.stringify(containerConfig)
-        // An app opened at a path inside NOMAD (the AI Assistant's "/chat") keeps it: its ports are
+        // An app opened at a path inside Waypoint (the AI Assistant's "/chat") keeps it: its ports are
         // an API, not its UI, so the first host port must not replace the link (#1581).
         service.ui_location = service.ui_location?.startsWith('/')
             ? service.ui_location

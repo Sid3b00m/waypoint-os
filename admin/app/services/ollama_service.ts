@@ -6,7 +6,7 @@ import { Ollama } from 'ollama'
 import { ThinkTagSplitter, normalizeNonStreamed } from '../utils/think_stream.js'
 import { readContextLength, readModelfileNumCtx } from '../utils/context_window.js'
 import { compatSamplerParams, nativeSamplerOptions, readModelfileSamplers } from '../utils/sampler.js'
-import { NomadOllamaModel, SamplerProfile } from '../../types/ollama.js'
+import { WaypointOllamaModel, SamplerProfile } from '../../types/ollama.js'
 import { EMBEDDING_MODEL_NAME, FALLBACK_RECOMMENDED_OLLAMA_MODELS } from '../../constants/ollama.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -18,7 +18,7 @@ import transmit from '@adonisjs/transmit/services/main'
 import Fuse, { IFuseOptions } from 'fuse.js'
 import { BROADCAST_CHANNELS } from '../../constants/broadcast.js'
 import env from '#start/env'
-import { NOMAD_API_DEFAULT_BASE_URL } from '../../constants/misc.js'
+import { MODELS_API_DEFAULT_BASE_URL } from '../../constants/misc.js'
 import KVStore from '#models/kv_store'
 import type { ModelCapabilities } from '../utils/model_capabilities.js'
 import {
@@ -26,7 +26,7 @@ import {
   resolveModelCapabilities,
 } from '../utils/model_capabilities.js'
 
-const NOMAD_MODELS_API_PATH = '/api/v1/ollama/models'
+const MODELS_API_PATH = '/api/v1/ollama/models'
 const MODELS_CACHE_FILE = path.join(process.cwd(), 'storage', 'ollama-models-cache.json')
 const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000 // 24 hours
 
@@ -40,7 +40,7 @@ function nsToMs(ns: number | undefined): number | undefined {
  * non-Ollama backends don't expose the endpoint at all, and because Ollama's
  * `model_info` keys are architecture-prefixed and not guaranteed present.
  */
-export type NomadModelInfo = {
+export type WaypointModelInfo = {
   hasThinking: boolean
   /** Trained context length, e.g. `llama.context_length`. The hard ceiling for num_ctx. */
   contextLength?: number
@@ -51,7 +51,7 @@ export type NomadModelInfo = {
   modelfileNumCtx?: number
   /**
    * Sampler values baked into the modelfile, if the author set any. Under the
-   * `auto` response style these beat NOMAD's own preset key by key, so a model
+   * `auto` response style these beat Waypoint's own preset key by key, so a model
    * tuned by its author keeps its tuning and only gains the settings it lacked.
    */
   modelfileSamplers?: SamplerProfile
@@ -64,7 +64,7 @@ export type NomadModelInfo = {
   rawModelInfo?: Record<string, any>
 }
 
-export type NomadInstalledModel = {
+export type WaypointInstalledModel = {
   name: string
   size: number
   digest?: string
@@ -83,17 +83,17 @@ export type NomadInstalledModel = {
  * Only the native transport reports prefill timing; the OpenAI-compatible shim
  * gives token counts but no durations, so `promptEvalMs` is undefined there.
  */
-export type NomadChatUsage = {
+export type WaypointChatUsage = {
   promptTokens?: number
   completionTokens?: number
   promptEvalMs?: number
 }
 
-export type NomadChatResponse = {
+export type WaypointChatResponse = {
   message: { content: string; thinking?: string }
   done: boolean
   model: string
-  usage?: NomadChatUsage
+  usage?: WaypointChatUsage
   /**
    * Whether the decoder was grammar-constrained for this request — `format` was
    * requested AND the request went out over the native transport that honours it.
@@ -113,12 +113,12 @@ export type NomadChatResponse = {
   done_reason?: string
 }
 
-export type NomadChatStreamChunk = {
+export type WaypointChatStreamChunk = {
   message: { content: string; thinking?: string }
   done: boolean
   // Present only on the final chunk of a stream.
-  usage?: NomadChatUsage
-  // Present only on the chunk that ends generation. See NomadChatResponse.
+  usage?: WaypointChatUsage
+  // Present only on the chunk that ends generation. See WaypointChatResponse.
   done_reason?: string
 }
 
@@ -212,7 +212,7 @@ export class OllamaService {
   // Memoized /api/show result per model name (see getModelInfo). A model's capabilities and
   // trained context length don't change at runtime. Only successful lookups are cached;
   // transient failures are left uncached so they can be retried.
-  private modelInfoCache: Map<string, NomadModelInfo> = new Map()
+  private modelInfoCache: Map<string, WaypointModelInfo> = new Map()
   // Definitive capabilities are stable for a loaded model. Cache unknown results briefly to
   // avoid adding repeated endpoint probes to chat startup while still allowing backend reloads.
   private modelCapabilityCache: Map<
@@ -652,7 +652,7 @@ export class OllamaService {
     return params
   }
 
-  public async chat(chatRequest: ChatInput): Promise<NomadChatResponse> {
+  public async chat(chatRequest: ChatInput): Promise<WaypointChatResponse> {
     await this._ensureDependencies()
     if (await this._isNativeBackend()) {
       return this._chatNative(chatRequest)
@@ -660,7 +660,7 @@ export class OllamaService {
     return this._chatCompat(chatRequest)
   }
 
-  private async _chatNative(chatRequest: ChatInput): Promise<NomadChatResponse> {
+  private async _chatNative(chatRequest: ChatInput): Promise<WaypointChatResponse> {
     if (!this.ollama) {
       throw new Error('AI client is not initialized.')
     }
@@ -706,7 +706,7 @@ export class OllamaService {
     }
   }
 
-  private async _chatCompat(chatRequest: ChatInput): Promise<NomadChatResponse> {
+  private async _chatCompat(chatRequest: ChatInput): Promise<WaypointChatResponse> {
     if (!this.openai) {
       throw new Error('AI client is not initialized.')
     }
@@ -742,7 +742,7 @@ export class OllamaService {
     }
   }
 
-  public async chatStream(chatRequest: ChatInput): Promise<AsyncIterable<NomadChatStreamChunk>> {
+  public async chatStream(chatRequest: ChatInput): Promise<AsyncIterable<WaypointChatStreamChunk>> {
     await this._ensureDependencies()
     if (await this._isNativeBackend()) {
       return this._chatStreamNative(chatRequest)
@@ -752,7 +752,7 @@ export class OllamaService {
 
   private async _chatStreamNative(
     chatRequest: ChatInput
-  ): Promise<AsyncIterable<NomadChatStreamChunk>> {
+  ): Promise<AsyncIterable<WaypointChatStreamChunk>> {
     if (!this.ollama) {
       throw new Error('AI client is not initialized.')
     }
@@ -777,7 +777,7 @@ export class OllamaService {
       else chatRequest.signal.addEventListener('abort', onAbort, { once: true })
     }
 
-    async function* normalize(): AsyncGenerator<NomadChatStreamChunk> {
+    async function* normalize(): AsyncGenerator<WaypointChatStreamChunk> {
       // Ollama reports reasoning on its own field, so no tag parsing is needed here —
       // but a model can still emit literal <think> tags inside content, and the splitter
       // is a no-op on text that has none.
@@ -818,7 +818,7 @@ export class OllamaService {
 
   private async _chatStreamCompat(
     chatRequest: ChatInput
-  ): Promise<AsyncIterable<NomadChatStreamChunk>> {
+  ): Promise<AsyncIterable<WaypointChatStreamChunk>> {
     if (!this.openai) {
       throw new Error('AI client is not initialized.')
     }
@@ -828,7 +828,7 @@ export class OllamaService {
       signal: chatRequest.signal,
     })) as unknown as Stream<ChatCompletionChunk>
 
-    async function* normalize(): AsyncGenerator<NomadChatStreamChunk> {
+    async function* normalize(): AsyncGenerator<WaypointChatStreamChunk> {
       // Stateful parser for <think>...</think> tags that may be split across chunks.
       // Ollama provides thinking natively via delta.thinking; OpenAI-compatible backends
       // (LM Studio, llama.cpp, etc.) embed them inline in delta.content.
@@ -888,7 +888,7 @@ export class OllamaService {
    * /api/show — every caller has to cope with a non-Ollama backend anyway, and a
    * missing context length is a legitimate answer meaning "assume the default".
    */
-  public async getModelInfo(modelName: string): Promise<NomadModelInfo> {
+  public async getModelInfo(modelName: string): Promise<WaypointModelInfo> {
     await this._ensureDependencies()
     if (!this.baseUrl) return { hasThinking: false }
 
@@ -902,7 +902,7 @@ export class OllamaService {
         { timeout: 5000 }
       )
       const data = response.data ?? {}
-      const info: NomadModelInfo = {
+      const info: WaypointModelInfo = {
         hasThinking: Array.isArray(data.capabilities) && data.capabilities.includes('thinking'),
         contextLength: readContextLength(data.model_info),
         parameterSize: data.details?.parameter_size,
@@ -1258,7 +1258,7 @@ export class OllamaService {
     return toUnload
   }
 
-  public async getModels(includeEmbeddings = false): Promise<NomadInstalledModel[]> {
+  public async getModels(includeEmbeddings = false): Promise<WaypointInstalledModel[]> {
     await this._ensureDependencies()
     if (!this.baseUrl) {
       throw new Error('AI service is not initialized.')
@@ -1273,7 +1273,7 @@ export class OllamaService {
       }
       this.isOllamaNative = true
       this.nativeProbe = Promise.resolve(true)
-      const models: NomadInstalledModel[] = response.data.models
+      const models: WaypointInstalledModel[] = response.data.models
       if (includeEmbeddings) return models
       return models.filter((m) => !m.name.includes('embed'))
     } catch (tagsErr) {
@@ -1292,7 +1292,7 @@ export class OllamaService {
       logger.info('[OllamaService] /api/tags unavailable, falling back to /v1/models')
       try {
         const modelList = await this.openai!.models.list()
-        const models: NomadInstalledModel[] = installedModelsFromOpenAIResponse(modelList)
+        const models: WaypointInstalledModel[] = installedModelsFromOpenAIResponse(modelList)
         if (includeEmbeddings) return models
         return models.filter((m) => !m.name.includes('embed'))
       } catch (err) {
@@ -1323,7 +1323,7 @@ export class OllamaService {
       query: null,
       limit: 15,
     }
-  ): Promise<{ models: NomadOllamaModel[]; hasMore: boolean } | null> {
+  ): Promise<{ models: WaypointOllamaModel[]; hasMore: boolean } | null> {
     try {
       const models = await this.retrieveAndRefreshModels(sort, force)
       if (!models || models.length === 0) {
@@ -1377,7 +1377,7 @@ export class OllamaService {
   private async retrieveAndRefreshModels(
     sort?: 'pulls' | 'name',
     force?: boolean
-  ): Promise<NomadOllamaModel[] | null> {
+  ): Promise<WaypointOllamaModel[] | null> {
     try {
       if (!force) {
         const cachedModels = await this.readModelsFromCache()
@@ -1394,8 +1394,12 @@ export class OllamaService {
 
       logger.info('[OllamaService] Fetching fresh available models from API')
 
-      const baseUrl = env.get('NOMAD_API_URL') || NOMAD_API_DEFAULT_BASE_URL
-      const fullUrl = new URL(NOMAD_MODELS_API_PATH, baseUrl).toString()
+      const baseUrl = env.get('NOMAD_API_URL') || MODELS_API_DEFAULT_BASE_URL
+      if (!baseUrl) {
+        // No curated-models API configured (Waypoint OS default): use the built-in list.
+        return null
+      }
+      const fullUrl = new URL(MODELS_API_PATH, baseUrl).toString()
 
       const response = await axios.get(fullUrl, { timeout: 10000 })
       if (!response.data || !Array.isArray(response.data.models)) {
@@ -1405,7 +1409,7 @@ export class OllamaService {
         return null
       }
 
-      const rawModels = response.data.models as NomadOllamaModel[]
+      const rawModels = response.data.models as WaypointOllamaModel[]
 
       const noCloud = rawModels
         .map((model) => ({
@@ -1419,7 +1423,7 @@ export class OllamaService {
       // fallback list, and don't poison the 24h cache with an empty array.
       if (noCloud.length === 0) {
         logger.warn(
-          '[OllamaService] Nomad API returned no usable (non-cloud) models; using fallback'
+          '[OllamaService] Waypoint API returned no usable (non-cloud) models; using fallback'
         )
         return null
       }
@@ -1428,13 +1432,13 @@ export class OllamaService {
       return this.sortModels(noCloud, sort)
     } catch (error) {
       logger.error(
-        `[OllamaService] Failed to retrieve models from Nomad API: ${error instanceof Error ? error.message : error}`
+        `[OllamaService] Failed to retrieve models from Waypoint API: ${error instanceof Error ? error.message : error}`
       )
       return null
     }
   }
 
-  private async readModelsFromCache(): Promise<NomadOllamaModel[] | null> {
+  private async readModelsFromCache(): Promise<WaypointOllamaModel[] | null> {
     try {
       const stats = await fs.stat(MODELS_CACHE_FILE)
       const cacheAge = Date.now() - stats.mtimeMs
@@ -1445,7 +1449,7 @@ export class OllamaService {
       }
 
       const cacheData = await fs.readFile(MODELS_CACHE_FILE, 'utf-8')
-      const models = JSON.parse(cacheData) as NomadOllamaModel[]
+      const models = JSON.parse(cacheData) as WaypointOllamaModel[]
 
       if (!Array.isArray(models)) {
         logger.warn('[OllamaService] Invalid cache format, will fetch fresh data')
@@ -1463,7 +1467,7 @@ export class OllamaService {
     }
   }
 
-  private async writeModelsToCache(models: NomadOllamaModel[]): Promise<void> {
+  private async writeModelsToCache(models: WaypointOllamaModel[]): Promise<void> {
     try {
       await fs.mkdir(path.dirname(MODELS_CACHE_FILE), { recursive: true })
       await fs.writeFile(MODELS_CACHE_FILE, JSON.stringify(models, null, 2), 'utf-8')
@@ -1475,7 +1479,7 @@ export class OllamaService {
     }
   }
 
-  private sortModels(models: NomadOllamaModel[], sort?: 'pulls' | 'name'): NomadOllamaModel[] {
+  private sortModels(models: WaypointOllamaModel[], sort?: 'pulls' | 'name'): WaypointOllamaModel[] {
     if (sort === 'pulls') {
       models.sort((a, b) => {
         const parsePulls = (pulls: string) => {
@@ -1544,8 +1548,8 @@ export class OllamaService {
     logger.info(`[OllamaService] Download progress for model "${model}": ${percent}%`)
   }
 
-  private fuseSearchModels(models: NomadOllamaModel[], query: string): NomadOllamaModel[] {
-    const options: IFuseOptions<NomadOllamaModel> = {
+  private fuseSearchModels(models: WaypointOllamaModel[], query: string): WaypointOllamaModel[] {
+    const options: IFuseOptions<WaypointOllamaModel> = {
       ignoreDiacritics: true,
       keys: ['name', 'description', 'tags.name'],
       threshold: 0.3,

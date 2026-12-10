@@ -5,7 +5,6 @@
  * nomad_admin under WAYPOINT_HOST_ROOT (default /host, see iso/scripts/render-compose-template.py):
  *   nomad-state/hw/gpu.json, hw/sdr.json, hw/driver.json   nomad-hwdetect / nomad-gpu-apply
  *   nomad-state/status/steps.json, content-state.json      first-boot units
- *   nomad-dashboard/books.env                              Books admin password (Command Center only)
  *   radio-etc/ (rw)                                        radio gateway config.yaml written here
  *   radio-state/ (rw)                                      control.json in, state.json out (nomad-radio)
  */

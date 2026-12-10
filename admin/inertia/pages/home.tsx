@@ -208,7 +208,7 @@ export default function Home(props: {
       })
     })
 
-  // User-added link tiles: shortcuts to things Waypoint OS does not manage.
+  // User-added link tiles: shortcuts to things Waypoint does not manage.
   props.system.services
     .filter((service) => service.is_link_tile && service.custom_url)
     .forEach((service) => {
@@ -311,7 +311,7 @@ export default function Home(props: {
               {isLinkTile && (
                 <span
                   className={`absolute top-2 left-2 ${tileColor.marker}`}
-                  title="A shortcut you added. Waypoint OS does not manage this."
+                  title="A shortcut you added. Waypoint does not manage this."
                 >
                   <IconExternalLink size={16} />
                 </span>

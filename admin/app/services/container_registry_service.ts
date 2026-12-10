@@ -1,5 +1,6 @@
 import logger from '@adonisjs/core/services/logger'
 import { isNewerVersion, parseMajorVersion } from '../utils/version.js'
+import { WAYPOINT_USER_AGENT } from '../../constants/misc.js'
 
 export interface ParsedImageReference {
   registry: string
@@ -380,7 +381,7 @@ export class ContainerRegistryService {
       // Try v-prefixed first since it's more common
       const vRes = await this.fetchWithRetry(
         `https://api.github.com/repos${cleanPath}/releases/tags/${vTag}`,
-        { headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'ProjectNomad' } },
+        { headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': WAYPOINT_USER_AGENT } },
         1
       )
       if (vRes.ok) {
@@ -390,7 +391,7 @@ export class ContainerRegistryService {
 
       const plainRes = await this.fetchWithRetry(
         `https://api.github.com/repos${cleanPath}/releases/tags/${strippedTag}`,
-        { headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'ProjectNomad' } },
+        { headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': WAYPOINT_USER_AGENT } },
         1
       )
       if (plainRes.ok) {

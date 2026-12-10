@@ -5,7 +5,7 @@ export default class extends BaseSchema {
 
   async up() {
     this.schema.alterTable(this.tableName, (table) => {
-      // NOMAD Score v2 (Phase 4): raw channel values the leaderboard scores from,
+      // Waypoint Score v2 (Phase 4): raw channel values the leaderboard scores from,
       // the frozen test parameters, the W6 consistency companions, the uncapped
       // score, and best-effort run-environment metadata (#1016). All nullable —
       // pre-v2 rows and system-only runs simply leave them empty.

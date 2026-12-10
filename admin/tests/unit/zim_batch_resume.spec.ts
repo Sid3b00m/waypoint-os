@@ -1,32 +1,18 @@
 import * as assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { UnrecoverableError } from 'bullmq'
 
-import { hasResumeCursor, openZimBatchRange } from '../../app/utils/zim_batch_resume.js'
+import { hasResumeCursor } from '../../app/utils/zim_batch_resume.js'
+import { readZimMetadata } from '../../app/utils/zim_helper.js'
+import { ZIMExtractionService } from '../../app/services/zim_extraction_service.js'
 
-type FakeEntry = { path: string; article: boolean }
-
-const directory: FakeEntry[] = [
-  { path: 'A.html', article: true },
-  { path: 'A_files/img.png', article: false },
-  { path: 'B.html', article: true },
-  { path: 'C.html', article: true },
-  { path: 'C_files/style.css', article: false },
-  { path: 'D.html', article: true },
-]
-
-function fakeArchive(entries: FakeEntry[]) {
-  const range = {
-    size: entries.length,
-    offset(start: number, maxResults: number) {
-      return entries.slice(start, start + maxResults)
-    },
-    [Symbol.iterator]() {
-      return entries[Symbol.iterator]()
-    },
-  }
-  return { iterByPath: () => range }
-}
+// Real ZIM shipped in the repo, read through the separate GPL zim-helper program.
+const ZIM = join(process.cwd(), '..', 'install', 'wikipedia_en_100_mini_2026-01.zim')
+const helperReady =
+  existsSync(ZIM) && existsSync(join(process.cwd(), '..', 'zim-helper', 'node_modules', '@openzim', 'libzim'))
+const skip = helperReady ? false : 'zim-helper dependencies not installed (cd zim-helper && npm ci)'
 
 test('hasResumeCursor rejects an empty or zero cursor', () => {
   assert.equal(hasResumeCursor(undefined), false)
@@ -36,43 +22,34 @@ test('hasResumeCursor rejects an empty or zero cursor', () => {
   assert.equal(hasResumeCursor(1.5), false)
 })
 
-test('openZimBatchRange reads from the start when there is no cursor', () => {
-  const archive = fakeArchive(directory)
-  assert.deepEqual(
-    [...openZimBatchRange(archive)].map((entry) => entry.path),
-    directory.map((entry) => entry.path)
-  )
+test('zim-helper metadata reads title, uuid and counts', { skip }, async () => {
+  const meta = await readZimMetadata(ZIM)
+  assert.equal(meta.metadata.Title, 'Wikipedia 100')
+  assert.ok(meta.uuid)
+  assert.ok(meta.articleCount > 0)
 })
 
-test('openZimBatchRange seeks with offset at the dirent cursor', () => {
-  const archive = fakeArchive(directory)
-  let walkedFromStart = false
-  const wrapped = {
-    iterByPath: () => {
-      const range = archive.iterByPath()
-      return {
-        size: range.size,
-        offset: (start: number, maxResults: number) => range.offset(start, maxResults),
-        [Symbol.iterator]() {
-          walkedFromStart = true
-          return range[Symbol.iterator]()
-        },
-      }
-    },
-  }
+test('extractZIMContent returns one batch and a cursor that resumes without repeats', { skip }, async () => {
+  const svc = new ZIMExtractionService()
+  const first = await svc.extractZIMContent(ZIM, { batchSize: 3 })
+  assert.equal(first.articlesProcessed, 3)
+  assert.ok(first.totalArticles > 0)
+  assert.ok(first.resumeAtDirent && first.resumeAtDirent > 0)
+  assert.equal(first.chunks[0].archiveMetadata.title, 'Wikipedia 100')
 
-  const paths = [...openZimBatchRange(wrapped, 3)].map((entry) => entry.path)
-  assert.equal(walkedFromStart, false)
-  assert.deepEqual(paths, ['C.html', 'C_files/style.css', 'D.html'])
+  const second = await svc.extractZIMContent(ZIM, { batchSize: 2, resumeAtDirent: first.resumeAtDirent })
+  const both = await svc.extractZIMContent(ZIM, { batchSize: 5 })
+  const paths = (r: typeof first) => [...new Set(r.chunks.map((c) => c.articlePath))]
+  assert.deepEqual([...paths(first), ...paths(second)], paths(both))
+
+  // Legacy offset (no cursor) lands on the same articles as the seek.
+  const legacy = await svc.extractZIMContent(ZIM, { batchSize: 2, startOffset: 3 })
+  assert.deepEqual(paths(legacy), paths(second))
 })
 
-test('openZimBatchRange treats a cursor at the end as an empty batch', () => {
-  assert.deepEqual([...openZimBatchRange(fakeArchive(directory), directory.length)], [])
-})
-
-test('openZimBatchRange rejects a cursor past the end as unrecoverable', () => {
-  assert.throws(
-    () => openZimBatchRange(fakeArchive(directory), directory.length + 1),
+test('extractZIMContent rejects a cursor past the end as unrecoverable', { skip }, async () => {
+  await assert.rejects(
+    new ZIMExtractionService().extractZIMContent(ZIM, { batchSize: 1, resumeAtDirent: 999_999_999 }),
     (err: unknown) => err instanceof UnrecoverableError
   )
 })

@@ -40,6 +40,18 @@ test('applies other catalog changes while keeping the port', () => {
   assert.equal(firstPublishedHostPort(merged), '9999')
 })
 
+test('a loopback-only catalog binding wins over the live public port (Books behind its proxy)', () => {
+  const catalog = JSON.stringify({
+    HostConfig: { PortBindings: { '8083/tcp': [{ HostIp: '127.0.0.1', HostPort: '8421' }] } },
+  })
+  const merged = mergeContainerConfigPreservingHostPorts(catalog, config({ '8083/tcp': '8420' }))
+  assert.equal(merged, catalog)
+  assert.equal(
+    mergeUiLocationPreservingHostPort('8420', '8420', merged),
+    '8420'
+  )
+})
+
 test('returns the catalog value untouched when the port already matches', () => {
   const catalog = config({ '8080/tcp': '8090' })
   assert.equal(mergeContainerConfigPreservingHostPorts(catalog, config({ '8080/tcp': '8090' })), catalog)

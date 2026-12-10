@@ -14,7 +14,7 @@ Presentation {
                   "detects GPUs and SDRs, starts the Command Center (port 8080),<br/>" +
                   "then downloads Wikipedia, the survival library and an AI model.<br/>" +
                   "Watch progress at http://&lt;this-box&gt;:8080 (Command Center) or :8099<br/><br/>" +
-                  "<small>Based on Project N.O.M.A.D. by Crosstalk Solutions</small>"
+                  "<small>Free and open source (Apache-2.0). See /usr/share/doc/waypoint-os/NOTICE.</small>"
         }
     }
 }

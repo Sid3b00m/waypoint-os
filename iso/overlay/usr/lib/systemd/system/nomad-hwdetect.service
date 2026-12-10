@@ -1,5 +1,5 @@
 [Unit]
-Description=Nomad hardware detection (GPU driver/Ollama variant, SDR) - every boot
+Description=Waypoint hardware detection (GPU driver/Ollama variant, SDR) - every boot
 After=local-fs.target systemd-udev-trigger.service systemd-udev-settle.service nomad-identity.service
 Wants=systemd-udev-settle.service
 Before=docker.service nomad-stack.service

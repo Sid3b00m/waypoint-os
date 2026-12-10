@@ -9,15 +9,19 @@ for line in open(lst):
     if line.strip() and not line.startswith("#"):
         n, r = line.split()[:2]
         refs[n] = r.removeprefix("build:")
-svc_img = {"admin": "admin", "dozzle": "dozzle", "mysql": "mysql", "redis": "redis",
+svc_img = {"admin": "admin", "dozzle": "dozzle", "mysql": "mysql", "valkey": "valkey",
            "updater": "updater", "disk-collector": "disk-collector"}
 WAYPOINT_ADMIN_MOUNTS = [
     "/var/lib/nomad:/host/nomad-state:ro  # Waypoint: hw/gpu.json, hw/sdr.json, first-boot steps + content state",
     "/usr/share/nomad/build.env:/host/build.env:ro  # Waypoint: ISO version",
     "/opt/project-nomad/collections:/host/collections:ro  # Waypoint: survival library spec",
-    "/etc/nomad/dashboard:/host/nomad-dashboard:ro  # Waypoint: Books admin password (Command Center only, not :8099)",
+    "/etc/nomad/dashboard:/host/nomad-dashboard:ro  # Waypoint: admin password hash (admin.json) and hotspot SSID/password (hotspot.json); Command Center only, never :8099",
     "/etc/radio-ai-gateway:/host/radio-etc  # Waypoint Radio page writes config.yaml here",
     "/var/lib/nomad/radio:/host/radio-state  # Waypoint Radio page: control.json (enable flag) in, state.json out",
+]
+# Updater sidecar on the ISO: also stages the release's host files for nomad-update-host.
+WAYPOINT_UPDATER_MOUNTS = [
+    "/var/lib/nomad/update:/host-update  # Waypoint: release host files staged here, installed by nomad-update-host",
 ]
 out, svc = [], None
 for line in open(src):
@@ -38,6 +42,12 @@ for line in open(src):
         for m in WAYPOINT_ADMIN_MOUNTS:
             out.append(f"{ind}- {m}\n")
         continue
+    if svc == "updater" and "nomad-update-shared:/shared" in line:
+        out.append(line)
+        ind = line[:len(line) - len(line.lstrip())]
+        for m in WAYPOINT_UPDATER_MOUNTS:
+            out.append(f"{ind}- {m}\n")
+        continue
     if svc == "admin" and re.match(r"^\s+- NODE_ENV=production", line):
         out.append(line)
         out.append(line.replace("NODE_ENV=production", "WAYPOINT_HOST_ROOT=/host"))
@@ -47,4 +57,4 @@ for line in open(src):
     out.append(line)
 text = "".join(out)
 assert not [l for l in text.splitlines() if "=replaceme" in l and not l.lstrip().startswith("#")], "unhandled replaceme"
-sys.stdout.write("# Rendered for the Project Nomad clone ISO by iso/scripts/render-compose-template.py\n" + text)
+sys.stdout.write("# Rendered for the Waypoint OS ISO by iso/scripts/render-compose-template.py\n" + text)

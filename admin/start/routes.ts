@@ -17,7 +17,7 @@ import HomeController from '#controllers/home_controller'
 import LibraryController from '#controllers/library_controller'
 import WaypointController from '#controllers/waypoint_controller'
 import MapsController from '#controllers/maps_controller'
-import NomadMdController from '#controllers/nomad_md_controller'
+import WaypointMdController from '#controllers/waypoint_md_controller'
 import OllamaController from '#controllers/ollama_controller'
 import OpenApiController from '#controllers/openapi_controller'
 import RagController from '#controllers/rag_controller'
@@ -25,7 +25,6 @@ import SettingsController from '#controllers/settings_controller'
 import SupplyDepotController from '#controllers/supply_depot_controller'
 import SystemController from '#controllers/system_controller'
 import CollectionUpdatesController from '#controllers/collection_updates_controller'
-import CreatorPacksController from '#controllers/creator_packs_controller'
 import ZimController from '#controllers/zim_controller'
 import router from '@adonisjs/core/services/router'
 import transmit from '@adonisjs/transmit/services/main'
@@ -59,7 +58,6 @@ import {
 import {
   installServiceValidator,
   affectServiceValidator,
-  subscribeToReleaseNotesValidator,
   checkLatestVersionValidator,
   updateServiceValidator,
   preflightValidator,
@@ -91,7 +89,7 @@ import {
   chatSessionListResponse,
   chatMessageResponse,
 } from '#validators/responses/chat'
-import { updateNomadMdSchema } from '#validators/nomad_md'
+import { updateWaypointMdSchema } from '#validators/waypoint_md'
 import { searchDrugValidator, interactionsValidator } from '#validators/drug_reference'
 import { conditionDrugsValidator } from '#validators/conditions'
 
@@ -123,10 +121,6 @@ router
   .group(() => {
     documented(router.get('/overview', [WaypointController, 'overview']), {
       summary: 'Waypoint OS overview: detected GPU/SDR, survival library counts, first-boot progress, radio gateway status',
-      tags: ['waypoint'],
-    })
-    documented(router.get('/books-credentials', [WaypointController, 'booksCredentials']), {
-      summary: 'Books app admin login (Command Center only; same-origin requests)',
       tags: ['waypoint'],
     })
   })
@@ -197,7 +191,6 @@ router
     router.get('/update', [SettingsController, 'update'])
     router.get('/zim', [SettingsController, 'zim'])
     router.get('/zim/remote-explorer', [SettingsController, 'zimRemote'])
-    router.get('/creator-packs', [SettingsController, 'creatorPacks'])
     router.get('/benchmark', [SettingsController, 'benchmark'])
     router.get('/support', [SettingsController, 'support'])
     router.get('/advanced', [SettingsController, 'advanced'])
@@ -399,15 +392,18 @@ router
 
 router
   .group(() => {
-    documented(router.get('/nomad-md', [NomadMdController, 'show']), {
-      summary: 'Get the NOMAD.md system prompt',
+    documented(router.get('/waypoint-md', [WaypointMdController, 'show']), {
+      summary: 'Get the WAYPOINT.md system prompt',
       tags: ['ai'],
     })
-    documented(router.put('/nomad-md', [NomadMdController, 'update']), {
-      summary: 'Update the NOMAD.md system prompt',
+    documented(router.put('/waypoint-md', [WaypointMdController, 'update']), {
+      summary: 'Update the WAYPOINT.md system prompt',
       tags: ['ai'],
-      request: updateNomadMdSchema,
+      request: updateWaypointMdSchema,
     })
+    // Old path used by dashboards built before the WAYPOINT.md rename (kept so an open tab keeps working).
+    router.get('/nomad-md', [WaypointMdController, 'show'])
+    router.put('/nomad-md', [WaypointMdController, 'update'])
   })
   .prefix('/api/ai')
 
@@ -703,11 +699,6 @@ router
       summary: 'Get content auto-update status',
       tags: ['system'],
     })
-    documented(router.post('/subscribe-release-notes', [SystemController, 'subscribeToReleaseNotes']), {
-      summary: 'Subscribe to release notes',
-      tags: ['system'],
-      request: subscribeToReleaseNotesValidator,
-    })
     documented(router.get('/latest-version', [SystemController, 'checkLatestVersion']), {
       summary: 'Check the latest available version',
       tags: ['system'],
@@ -818,23 +809,6 @@ router
     })
   })
   .prefix('/api/zim')
-
-router
-  .group(() => {
-    documented(router.get('/', [CreatorPacksController, 'index']), {
-      summary: 'List creator packs',
-      tags: ['creator-packs'],
-    })
-    documented(router.post('/:id/install', [CreatorPacksController, 'install']), {
-      summary: 'Install a creator pack',
-      tags: ['creator-packs'],
-    })
-    documented(router.delete('/:id', [CreatorPacksController, 'uninstall']), {
-      summary: 'Uninstall a creator pack',
-      tags: ['creator-packs'],
-    })
-  })
-  .prefix('/api/creator-packs')
 
 router
   .group(() => {

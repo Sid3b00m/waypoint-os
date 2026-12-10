@@ -40,6 +40,7 @@ import { execFile } from 'child_process'
 import { createHash, randomBytes } from 'crypto'
 import { tmpdir } from 'os'
 import { promisify } from 'util'
+import { MAPS_ASSETS_RAW_BASE_URL } from '../../constants/misc.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -108,7 +109,7 @@ export class MapService implements IMapService {
 
     const defaultTarFileURL = new URL(
       this.baseAssetsTarFile,
-      'https://github.com/Crosstalk-Solutions/project-nomad-maps/raw/refs/heads/master/'
+      MAPS_ASSETS_RAW_BASE_URL
     )
 
     const resolvedURL = url ? new URL(url) : defaultTarFileURL

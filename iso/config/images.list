@@ -1,10 +1,10 @@
 # Container images preloaded onto the ISO as docker-archive tarballs (docker load at first boot).
-# Format: <local-name> <image-ref>   "build:" = built from our nomad-clone tree by scripts/build-admin-image.sh
+# Format: <local-name> <image-ref>   "build:" = built from our tree (admin: scripts/build-admin-image.sh, sidecars: scripts/build-context-image.sh)
 # fetch-images.sh resolves registry images by digest and records them in images.lock.
 admin           build:localhost/waypoint-os-admin:0.1.0-test4
-updater         ghcr.io/crosstalk-solutions/project-nomad-sidecar-updater:1.0.0
-disk-collector  ghcr.io/crosstalk-solutions/project-nomad-disk-collector:1.31.1
+updater         build:localhost/waypoint-os-sidecar-updater:1.0.0
+disk-collector  build:localhost/waypoint-os-disk-collector:1.31.1
 mysql           docker.io/library/mysql:8.0
-redis           docker.io/library/redis:7-alpine
+valkey          docker.io/valkey/valkey:9.2-alpine
 dozzle          docker.io/amir20/dozzle:v10.0
 kiwix           ghcr.io/kiwix/kiwix-serve:3.8.1

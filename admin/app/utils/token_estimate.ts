@@ -1,7 +1,7 @@
 /**
  * Token estimation for prompt budgeting.
  *
- * NOMAD cannot tokenize exactly. The model's real vocabulary lives inside a GGUF
+ * Waypoint cannot tokenize exactly. The model's real vocabulary lives inside a GGUF
  * on the Ollama side, Ollama exposes no tokenize endpoint (ollama#12030 is still
  * open), and bundling a BPE vocabulary would mean shipping the *wrong* vocabulary
  * for whatever Llama/Qwen/Gemma/Granite model the user actually pulled. Fetching
@@ -135,7 +135,7 @@ export function estimateTokens(text: string, ratio = 1): number {
 
   // Leading whitespace is folded into the following token by most BPE
   // vocabularies, but newlines are usually tokens in their own right and matter
-  // for the markdown-heavy content NOMAD deals in.
+  // for the markdown-heavy content Waypoint deals in.
   const newlines = (text.match(/\n/g) || []).length
   tokens += newlines
 

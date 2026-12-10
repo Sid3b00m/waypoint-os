@@ -12,7 +12,11 @@ export default function LegalPage() {
           {/* License Agreement */}
           <section className="mb-10">
             <h2 className="text-2xl font-semibold mb-4">License Agreement</h2>
-            <p className="text-text-primary mb-3">Copyright 2024-2026 Crosstalk Solutions, LLC</p>
+            <p className="text-text-primary mb-3">
+              Copyright 2026 Ryan Phillips and Waypoint OS contributors. Waypoint OS is a derivative of an
+              Apache-2.0 upstream project; its copyright and attribution notices are in the NOTICE file
+              (/usr/share/doc/waypoint-os/NOTICE).
+            </p>
             <p className="text-text-primary mb-3">
               Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
               you may not use this file except in compliance with the License.
@@ -78,9 +82,9 @@ export default function LegalPage() {
               Waypoint OS is designed with privacy as a core principle:
             </p>
             <ul className="list-disc list-inside space-y-2 text-text-primary">
-              <li><strong>Zero Telemetry:</strong> Waypoint OS does not collect, transmit, or store any usage data, analytics, or telemetry.</li>
+              <li><strong>Zero Telemetry:</strong> Waypoint does not collect, transmit, or store any usage data, analytics, or telemetry.</li>
               <li><strong>Local-First:</strong> All your data, downloaded content, AI conversations, and notes remain on your device.</li>
-              <li><strong>No Accounts Required:</strong> Waypoint OS operates without user accounts or authentication by default.</li>
+              <li><strong>No Accounts Required:</strong> Waypoint operates without user accounts or authentication by default.</li>
               <li><strong>Network Optional:</strong> An internet connection is only required to download content or updates. All installed features work fully offline.</li>
             </ul>
           </section>
@@ -94,7 +98,7 @@ export default function LegalPage() {
               publicly available resources.
             </p>
             <p className="text-text-primary mb-3">
-              Crosstalk Solutions, LLC does not create, control, verify, or guarantee the accuracy,
+              The Waypoint OS contributors do not create, control, verify, or guarantee the accuracy,
               completeness, or reliability of any third-party content. The inclusion of any content
               does not constitute an endorsement.
             </p>
@@ -108,7 +112,7 @@ export default function LegalPage() {
           <section className="mb-10">
             <h2 className="text-2xl font-semibold mb-4">Medical and Emergency Information Disclaimer</h2>
             <p className="text-text-primary mb-3">
-              Some content available through Waypoint OS includes medical references, first aid guides,
+              Some content available through Waypoint includes medical references, first aid guides,
               and emergency preparedness information. This content is provided for general
               informational purposes only.
             </p>
@@ -135,7 +139,7 @@ export default function LegalPage() {
               <li><strong>Application Data:</strong> Stored in Docker volumes on your local system</li>
             </ul>
             <p className="text-text-primary mt-3">
-              You maintain full control over your data. Uninstalling Waypoint OS or deleting these
+              You maintain full control over your data. Uninstalling Waypoint or deleting these
               directories will permanently remove all associated data.
             </p>
           </section>

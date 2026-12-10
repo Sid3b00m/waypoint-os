@@ -77,7 +77,7 @@ test('unknown backend image rejection returns actionable compatibility details o
     {} as any,
     {} as any,
     ollamaService as any,
-    // dev moved prompt assembly, NOMAD.md injection and retrieval into
+    // dev moved prompt assembly, WAYPOINT.md injection and retrieval into
     // RagPipelineService after this test was written. The stub returns the
     // messages untouched so these cases still exercise only the vision paths.
     {
@@ -166,7 +166,7 @@ test('unknown backend image rejection returns actionable compatibility details w
     {} as any,
     {} as any,
     ollamaService as any,
-    // dev moved prompt assembly, NOMAD.md injection and retrieval into
+    // dev moved prompt assembly, WAYPOINT.md injection and retrieval into
     // RagPipelineService after this test was written. The stub returns the
     // messages untouched so these cases still exercise only the vision paths.
     {
@@ -250,7 +250,7 @@ test('unknown backend image requests do not mislabel preprocessing failures as i
     {} as any,
     {} as any,
     ollamaService as any,
-    // Prompt assembly (NOMAD.md included) now lives in RagPipelineService, so
+    // Prompt assembly (WAYPOINT.md included) now lives in RagPipelineService, so
     // that is where this failure originates. The assertion is unchanged and is
     // the one that matters: a failure before inference must not reach the model,
     // and must still close the stream with a single error event.
@@ -317,7 +317,7 @@ test('text-only JSON chat preserves long histories through the controller bounda
     {} as any,
     {} as any,
     ollamaService as any,
-    // dev moved prompt assembly, NOMAD.md injection and retrieval into
+    // dev moved prompt assembly, WAYPOINT.md injection and retrieval into
     // RagPipelineService after this test was written. The stub returns the
     // messages untouched so these cases still exercise only the vision paths.
     {

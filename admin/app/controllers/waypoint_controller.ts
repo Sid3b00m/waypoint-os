@@ -61,11 +61,4 @@ export default class WaypointController {
     const res = await this.svc.setRadioEnabled(false)
     return ctx.response.status(res.ok ? 202 : 422).send(res)
   }
-
-  /** Books admin password: only for the Command Center UI (never on the :8099 status page). */
-  async booksCredentials(ctx: HttpContext) {
-    if (!this.sameOrigin(ctx)) return ctx.response.status(403).send({ message: 'Cross-site request refused' })
-    ctx.response.header('Cache-Control', 'no-store')
-    return this.svc.booksCredentials()
-  }
 }

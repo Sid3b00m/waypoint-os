@@ -2,7 +2,7 @@ import { mkdir, open, readdir, readFile, stat, unlink } from 'fs/promises'
 import path, { join } from 'path'
 import { FileEntry } from '../../types/files.js'
 import { createReadStream } from 'fs'
-import { LSBlockDevice, NomadDiskInfoRaw } from '../../types/system.js'
+import { LSBlockDevice, WaypointDiskInfoRaw } from '../../types/system.js'
 
 export const ZIM_STORAGE_PATH = '/storage/zim'
 export const KIWIX_LIBRARY_XML_PATH = '/storage/zim/kiwix-library.xml'
@@ -24,11 +24,6 @@ export const CALIBRE_EMPTY_LIBRARY_ASSET_PATH = 'assets/calibre/metadata.db'
 // Vaultwarden's /data volume. A self-signed TLS cert is generated here on install so the
 // web vault has the secure context (HTTPS) it requires — see _runPreinstallActions__Vaultwarden.
 export const VAULTWARDEN_STORAGE_PATH = '/storage/vaultwarden'
-// MeshCore Web's working dir. On install a self-signed cert (certs/) and an SSL nginx config
-// (nginx-ssl.conf) are generated here, then bind-mounted into the container so the static client is
-// served over HTTPS — required for its Web Bluetooth/Serial connections. See
-// _runPreinstallActions__MeshCoreWeb.
-export const MESHCORE_WEB_STORAGE_PATH = '/storage/meshcore-web'
 
 export async function listDirectoryContents(path: string): Promise<FileEntry[]> {
   const entries = await readdir(path, { withFileTypes: true })
@@ -124,7 +119,7 @@ export async function getFileStatsIfExists(
 
 /**
  * Validates that a file has the ZIM magic number (0x44D495A).
- * Must be called before passing a file to @openzim/libzim Archive,
+ * Must be called before handing a file to libzim (the zim-helper program),
  * because a corrupted ZIM causes a native C++ abort that cannot be
  * caught by JS try/catch.
  */
@@ -156,9 +151,9 @@ export async function deleteFileIfExists(path: string): Promise<void> {
 
 export function getAllFilesystems(
   device: LSBlockDevice,
-  fsSize: NomadDiskInfoRaw['fsSize']
-): NomadDiskInfoRaw['fsSize'] {
-  const filesystems: NomadDiskInfoRaw['fsSize'] = []
+  fsSize: WaypointDiskInfoRaw['fsSize']
+): WaypointDiskInfoRaw['fsSize'] {
+  const filesystems: WaypointDiskInfoRaw['fsSize'] = []
   const seen = new Set()
 
   function traverse(dev: LSBlockDevice) {
