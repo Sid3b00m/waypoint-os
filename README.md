@@ -22,6 +22,15 @@ gateway. Install it, plug in a network cable once, and it sets itself up.
 | Radio AI gateway (optional, off by default) | Speech-to-text -> Ollama -> Piper TTS over a radio, DTMF control (`*11` on, `*10` off, `*0` help, `*2` status, `*3` ID, `*99` kill TX, `*98` re-enable), ham (Part 97) and business-band (Part 90) profiles, presets for Baofeng + AIOC/Digirig, CM108, SignaLink, VOX, Raspberry Pi GPIO, Motorola. Runs as the `nomad_radio_gateway` container; configured and switched on/off from the Command Center | [`radio-ai-gateway/`](radio-ai-gateway/README.md), `iso/overlay/usr/lib/nomad/nomad-radio` |
 | Waypoint Command Center | Waypoint OS branding (logo, favicon, GRUB theme, Calamares). Home-screen tiles: **Survival Library** (counts, collections, Add Your Books), **Hardware** (GPU, driver and whether it is loaded, Ollama backend, model, SDRs), **Radio AI Gateway** (status, profile, preset, enable/disable, DTMF cheat sheet, license notice), **First-boot setup** (progress). **Settings > Radio Gateway** writes `/etc/radio-ai-gateway/config.yaml`; **Settings > About** points to the NOTICE file for the upstream attribution | `admin/app/services/waypoint_service.ts`, `admin/inertia/components/waypoint/`, `admin/inertia/pages/settings/radio.tsx` |
 
+## Planned
+
+- **TAK / ATAK-CIV (CivTAK) support** via OpenTAKServer: phones on the Waypoint hotspot share positions, chat and markers offline. Includes QR enrollment from the Command Center and offline OSM/USGS maps. See [#16](https://github.com/Sid3b00m/waypoint-os/issues/16) and [docs/research/atak-feasibility.md](docs/research/atak-feasibility.md).
+- **Super low-power standby mode**: the box draws as little power as possible until someone wakes it. Heavy services stop, and it can suspend or go hotspot-only, then wake on demand or by schedule. See [#18](https://github.com/Sid3b00m/waypoint-os/issues/18).
+- **Meshtastic over web serial**: investigate making the web serial interface work with Meshtastic radios. See [#31](https://github.com/Sid3b00m/waypoint-os/issues/31).
+- **IRC chat room for network users** (later consideration): a local chat room so people on the Waypoint network can talk to each other offline. See [#32](https://github.com/Sid3b00m/waypoint-os/issues/32).
+- **First-boot setup**: a first-start window lists all credentials, which are saved to an obfuscated secrets file the user can retrieve later. Books is open without passwords on the local network or hotspot, except K-12 education software, which needs individual logins. The settings page is password-protected. See [#33](https://github.com/Sid3b00m/waypoint-os/issues/33).
+- **Optional automatic full-system backup**: a selectable auto-backup of the data plus the config files and everything specific to the current build, so a dead drive can be restored easily onto a replacement system. Builds on the manual USB backup in PR #22. See [#34](https://github.com/Sid3b00m/waypoint-os/issues/34).
+
 ## Build the ISO
 The ISO is about 2 GB, over GitHub's release-asset limit, so build it yourself
 (Debian 13 / Ubuntu 24.04+ host, root, ~40 GB free, Docker for the dashboard image):
