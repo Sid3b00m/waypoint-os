@@ -35,6 +35,12 @@ This is a clean-room implementation inspired by [ChatRF](https://github.com/zisi
 from them. A reference clone of ChatRF sits in `reference/` (excluded from the package and image,
 and it keeps its own GPL-3.0 license). This project is MIT licensed.
 
+**Piper is a separate program.** Piper TTS (`piper-tts`) is GPL-3.0-or-later, so the gateway never
+imports it: it runs the `piper` command as a subprocess (like espeak-ng) and reads back a WAV file.
+The Docker image installs Piper into its own virtualenv at `/opt/piper` and sets `PIPER_BIN`. If Piper
+or the voice is missing, the gateway falls back to espeak-ng (set `tts.fallback: none` to make that an
+error instead).
+
 ---
 
 ## Quick start (no radio)
@@ -42,6 +48,8 @@ and it keeps its own GPL-3.0 license). This project is MIT licensed.
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e .            # or: pip install -r requirements.txt
+python3 -m venv .piper && .piper/bin/pip install -r requirements-piper.txt   # Piper, kept separate
+export PIPER_BIN=$PWD/.piper/bin/piper PIPER_PYTHON=$PWD/.piper/bin/python
 tools/download_models.sh    # Piper en_US-lessac-medium + faster-whisper base.en (one time)
 python tools/make_test_audio.py   # test questions (Piper "ryan" voice through a fake FM channel) + DTMF
 F=tests/fixtures
